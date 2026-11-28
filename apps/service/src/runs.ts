@@ -29,6 +29,7 @@ import {
   branchName,
   changesCode,
   CONFIG,
+  retakesShots,
   ensureWorktree,
   errorData,
   FLOWS,
@@ -54,7 +55,14 @@ import { doPr, planPr, refreshPr, type Gh } from './pull-request';
 import { runGate } from './gate';
 import { planBase } from './plan-base';
 import type { Processes } from './processes';
-import { STAGE_SPECS, testAllowed, type StageId, type StageSpec } from './stages';
+import {
+  RETAKE_TOOLS,
+  retakeAllowed,
+  STAGE_SPECS,
+  testAllowed,
+  type StageId,
+  type StageSpec
+} from './stages';
 
 // Agent runs: a queue with a fixed number of slots, one run at a time for each ticket, and Stop.
 // Worktrees are made one at a time (their install is heavy). Every step goes into the audit log.
@@ -1058,12 +1066,18 @@ export class Runs {
             }
           }
         : {};
+    // A retake of the screenshots, for a ticket in Ship: no tool edits the code.
+    const retake = spec.stage === 'testing' && retakesShots(FLOWS[key] ?? null);
     return {
       cwd,
       model: spec.model,
-      tools: spec.tools,
+      tools: retake ? RETAKE_TOOLS : spec.tools,
       // Testing allows the exact screenshot command that its prompt gives the agent.
-      allowedTools: app ? testAllowed(this.shotsCommand()) : spec.allowed,
+      allowedTools: retake
+        ? retakeAllowed(this.shotsCommand())
+        : app
+          ? testAllowed(this.shotsCommand())
+          : spec.allowed,
       permissionMode: 'dontAsk',
       settingSources: ['project', 'local'],
       strictMcpConfig: true,
@@ -1204,6 +1218,27 @@ export class Runs {
     } catch {
       // A failed look is not a problem of the work. The next job looks again.
     }
+  }
+
+  private lastPrCheck = new Map<string, number>();
+
+  /**
+   * Looks at the open pull request when the developer opens the ticket, and shows the update when it
+   * differs from what GitHub got. It reads GitHub and changes nothing there. It skips while a job
+   * runs, because the end of that job looks again, and it looks at most once in `minGapMs`.
+   */
+  async checkPr(key: string, minGapMs = 60_000) {
+    const f = await loadFlow(key);
+    const last = this.lastPrCheck.get(key) ?? 0;
+    if (!f?.prPlan?.createdAt || this.active.has(key) || Date.now() - last < minGapMs) {
+      return { checked: false, changed: false };
+    }
+    this.lastPrCheck.set(key, Date.now());
+    const changed = !!(await refreshPr(key, undefined, this.d.gh));
+    if (changed) {
+      this.d.changed(key);
+    }
+    return { checked: true, changed };
   }
 
   /** Records the worktree as it is now. What differs from it later came from outside the board. */

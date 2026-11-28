@@ -13,7 +13,9 @@ export function runBox(
   f: Flow | null,
   stage: 'planning' | 'development' | 'testing' | 'code-review' | 'ship'
 ): RenderElement[] {
-  if (!f?.run || f.run.stage !== stage || !runActive(f)) {
+  // A Testing run on a ticket in Ship takes the screenshots again: the Ship stage shows it too.
+  const retake = stage === 'ship' && f?.run?.stage === 'testing';
+  if (!f?.run || (f.run.stage !== stage && !retake) || !runActive(f)) {
     return [];
   }
   const { Box, Button, Text } = ctx.els;

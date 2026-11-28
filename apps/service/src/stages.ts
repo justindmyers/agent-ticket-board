@@ -19,9 +19,12 @@ import {
   REVIEW_SCHEMA,
   reviewPrompt,
   REVIEWERS,
+  applyRetake,
   applyTest,
+  retakePrompt,
   markStaleShots,
   canTest,
+  retakesShots,
   CONFIG,
   parseTest,
   TEST_SCHEMA,
@@ -196,19 +199,33 @@ export const STAGE_SPECS: Record<StageId, StageSpec> = {
     retry: 'startTesting',
     refuse: canTest,
     begin: (f) => {
+      // A ticket in Ship that takes its screenshots again stays in Ship, and stays approved.
+      if (retakesShots(f)) {
+        return withoutNeed(f!);
+      }
       const { approved: _a, ...rest } = withoutNeed(f!);
       void _a;
       return { ...rest, stage: 'testing' };
     },
     prompt: (t, f, comments, app) =>
-      testPrompt(t, f, comments, {
-        url: app!.url,
-        session: app!.session,
-        shots: app!.shots,
-        mocked: app!.mocked,
-        appLog: app!.appLog,
-        commands: commandsOf(testAllowed())
-      }),
+      // A ticket in Ship that takes its screenshots again gets its own prompt: the code is final, and
+      // the plan and the comments of the first build are not the agent's to act on.
+      retakesShots(f)
+        ? retakePrompt(t, f, {
+            url: app!.url,
+            session: app!.session,
+            shots: app!.shots,
+            mocked: app!.mocked,
+            commands: commandsOf(retakeAllowed())
+          })
+        : testPrompt(t, f, comments, {
+            url: app!.url,
+            session: app!.session,
+            shots: app!.shots,
+            mocked: app!.mocked,
+            appLog: app!.appLog,
+            commands: commandsOf(testAllowed())
+          }),
     tools: BUILD_TOOLS,
     get allowed() {
       return testAllowed();
@@ -216,8 +233,23 @@ export const STAGE_SPECS: Record<StageId, StageSpec> = {
     schema: () => TEST_SCHEMA,
     // The agent names its screenshot sets; the evidence gets every file of each set.
     apply: (f, output, key) => {
-      const out = applyTest(f, parseTest(output), shotFilesOf(key));
-      return f.worktree ? markStaleShots(out, shotTimes(out), lastChangedFile(f.worktree)) : out;
+      const retake = retakesShots(f);
+      // A retake replaces the screenshots only: the earlier results and the review summary stand.
+      const parsed = parseTest(output);
+      const result = retake
+        ? applyRetake(f, parsed, shotFilesOf(key))
+        : applyTest(f, parsed, shotFilesOf(key));
+      const out = f.worktree
+        ? markStaleShots(result, shotTimes(result), lastChangedFile(f.worktree))
+        : result;
+      if (!retake) {
+        return out;
+      }
+      // Only the evidence is new. The decision to approve the tested change is not asked again:
+      // the board looks at the pull request next and offers the update.
+      const { need: _n, ...rest } = out;
+      void _n;
+      return rest;
     },
     counts: (f) => ({
       real: Object.values(f.evidence ?? {}).filter((e) => e.data === 'real').length,
@@ -298,6 +330,21 @@ export function changedIn(worktree: string) {
   } catch {
     return [];
   }
+}
+
+/**
+ * A retake of the screenshots, for a ticket in Ship: the code is final, so no tool edits it. The agent
+ * may write only the fake API file of the test browser, and run only the browser tool and the
+ * screenshot command. `dontAsk` refuses everything else, and logs it.
+ */
+export const RETAKE_TOOLS = [...READ_ONLY_TOOLS, 'Write', 'Bash'];
+export function retakeAllowed(shots = `${boardCommand()} shots`) {
+  return [
+    ...READ_ONLY_TOOLS,
+    'Write(./.playwright-cli/**)',
+    'Bash(pnpm exec playwright-cli:*)',
+    `Bash(${shots}:*)`
+  ];
 }
 
 /** Testing: the build commands, the browser CLI, and the board's own screenshot command. */

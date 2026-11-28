@@ -1,6 +1,6 @@
 import { isEqual } from 'lodash-es';
 import * as vscode from 'vscode';
-import { startRun, stopRun, watchAgents } from './agent-runs';
+import { checkPr, startRun, stopRun, watchAgents } from './agent-runs';
 import { continueInChat, openPendingChat } from './chat';
 import { existsSync } from 'node:fs';
 import {
@@ -508,6 +508,7 @@ async function handle(m: Msg, ctx: vscode.ExtensionContext) {
     case 'openBoard':
       return openBoard(ctx);
     case 'openTicket':
+      void checkPr(m.key);
       return openInbox(ctx, m.key);
     case 'select':
       inboxKey = m.key;
@@ -515,6 +516,7 @@ async function handle(m: Msg, ctx: vscode.ExtensionContext) {
       if (inbox) {
         inbox.title = sidebarVisible ? m.key : 'My sprint';
       }
+      void checkPr(m.key);
       return sendTicket(m.key);
     case 'move':
       return confirmMove(m.key, m.to, m.from);
@@ -638,9 +640,12 @@ async function handleSettings(m: Msg) {
 function webviewHtml(
   webview: vscode.Webview,
   ctx: vscode.ExtensionContext,
-  mode: 'split' | 'sidebar' | 'board' | 'settings'
+  mode: 'split' | 'sidebar' | 'board' | 'settings',
+  key?: string
 ) {
   const n = nonce();
+  // The ticket that the panel is opened for: the page starts with it selected, and never shows another.
+  const start = key && /^[A-Za-z][A-Za-z0-9]*-\d+$/.test(key) ? ` data-key="${key}"` : '';
   const uri = (f: string) =>
     webview.asWebviewUri(vscode.Uri.joinPath(ctx.extensionUri, 'media', 'webview', f));
   const csp = [
@@ -652,7 +657,7 @@ function webviewHtml(
   ].join('; ');
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Agent Ticket Board</title>
 <meta http-equiv="Content-Security-Policy" content="${csp};">
-<link rel="stylesheet" href="${uri('inbox.css')}"></head><body data-mode="${mode}"><div id="root"></div>
+<link rel="stylesheet" href="${uri('inbox.css')}"></head><body data-mode="${mode}"${start}><div id="root"></div>
 <script type="module" nonce="${n}" src="${uri('inbox.js')}"></script></body></html>`;
 }
 
@@ -661,7 +666,8 @@ function createPanel(
   id: string,
   title: string,
   mode: 'split' | 'board' | 'settings',
-  onMessage: (m: Msg) => unknown = (m) => handle(m, ctx)
+  onMessage: (m: Msg) => unknown = (m) => handle(m, ctx),
+  key?: string
 ) {
   const p = vscode.window.createWebviewPanel(id, title, vscode.ViewColumn.Active, {
     enableScripts: true,
@@ -669,7 +675,7 @@ function createPanel(
     localResourceRoots: [vscode.Uri.joinPath(ctx.extensionUri, 'media')]
   });
   p.iconPath = vscode.Uri.joinPath(ctx.extensionUri, 'media', 'icon.svg');
-  p.webview.html = webviewHtml(p.webview, ctx, mode);
+  p.webview.html = webviewHtml(p.webview, ctx, mode, key);
   p.webview.onDidReceiveMessage(onMessage);
   if (mode !== 'settings') {
     views.add(p.webview);
@@ -685,7 +691,7 @@ function openInbox(ctx: vscode.ExtensionContext, key?: string) {
     }
     return;
   }
-  const p = createPanel(ctx, 'agentTicketBoard.inbox', 'My sprint', 'split');
+  const p = createPanel(ctx, 'agentTicketBoard.inbox', 'My sprint', 'split', undefined, key);
   inbox = p;
   p.onDidDispose(() => {
     views.delete(p.webview);

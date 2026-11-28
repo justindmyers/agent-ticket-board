@@ -2,11 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { acceptBuild, applyBuild } from './development';
 import { shotGroups, shotSet } from './look';
 import {
+  applyRetake,
   applyTest,
+  retakePrompt,
   expandShots,
   markStaleShots,
   approveTestingFlow,
   canTest,
+  retakesShots,
   parseTest,
   TEST_SCHEMA,
   testPrompt,
@@ -109,6 +112,18 @@ describe('the way into Testing', () => {
     expect(canTest(built)).toBeNull();
     expect(canTest({ ...built, worktree: undefined })).toMatch(/worktree/);
     expect(canTest({ ...built, stage: 'planning' })).toMatch(/Testing/);
+    // A ticket in Ship that was tested takes its screenshots again, and stays in Ship.
+    const shipped = {
+      ...built,
+      stage: 'ship' as const,
+      evidence: { R1: { ok: true, data: 'real' as const } }
+    };
+    expect(canTest(shipped)).toBeNull();
+    expect(retakesShots(shipped)).toBe(true);
+    // Not one that was never tested, and not one without a worktree or requirements.
+    expect(canTest({ ...shipped, evidence: {} })).toMatch(/Testing starts after/);
+    expect(canTest({ ...shipped, worktree: undefined })).toMatch(/Testing starts after/);
+    expect(retakesShots({ ...built, evidence: shipped.evidence })).toBe(false);
   });
 });
 
@@ -522,5 +537,117 @@ describe('the stale screenshot note and the data note', () => {
     expect(out.need?.detail).toBe(
       'Fake data: R2. Approved writes not made against the backend: PUT /api/e/:id. The screenshots of R2 are older than the last change, in A.tsx. If that change can affect them, test again. Otherwise approve.'
     );
+  });
+});
+
+describe('a retake of the screenshots', () => {
+  const ticket = { key: 'PROJ-1', summary: 'Edge update controls' } as Parameters<
+    typeof retakePrompt
+  >[0];
+  const flow: Flow = {
+    stage: 'ship',
+    worktree: '/wt',
+    requirements: [
+      { id: 'R1', text: 'The card shows the version', check: 'c' },
+      { id: 'R2', text: 'Only admins see it', check: 'c' }
+    ],
+    evidence: {
+      R1: {
+        ok: false,
+        data: 'fake',
+        note: 'Kept.',
+        shots: ['/s/R1-card-light-1400x900.png', '/s/R1-card-dark-1400x900.png']
+      },
+      R2: { ok: true, data: 'real' }
+    },
+    review: 'Old summary.',
+    assumptions: ['An assumption of the plan.'],
+    steps: [{ n: 1, text: 'A step', covers: [], state: 'current' }]
+  };
+  const env = {
+    url: 'http://localhost:3002/',
+    session: 'atb-PROJ-1',
+    shots: '/bin/atb shots PROJ-1',
+    commands: ['pnpm exec playwright-cli', '/bin/atb shots']
+  };
+
+  it('says that the code is final, and that the agent changes no file and judges nothing', () => {
+    const p = retakePrompt(ticket, flow, env);
+    expect(p).toContain('The code in this worktree is final');
+    expect(p).toContain('The plan below can differ from the code. That is not a failure');
+    expect(p).toContain('Do not change any file of the repository');
+    expect(p).toContain('Do not judge the requirements');
+  });
+  it('lists only the requirements that had screenshots, with their set names', () => {
+    const p = retakePrompt(ticket, flow, env);
+    expect(p).toContain('- R1: The card shows the version. Sets: R1-card');
+    expect(p).not.toContain('R2: Only admins');
+  });
+  it('leaves out the plan, the comments, the assumptions and the steps that the first test got', () => {
+    const p = retakePrompt(ticket, flow, env);
+    expect(p).not.toContain('# Assumptions');
+    expect(p).not.toContain('# Comments');
+    expect(p).not.toContain('Steps that Development');
+    expect(p).not.toMatch(/fix the code/i);
+    expect(p).not.toContain('# Writes to the backend');
+  });
+  it('says which commands the agent may run, and mentions the fake API only when it is loaded', () => {
+    expect(retakePrompt(ticket, flow, env)).toContain(
+      'one for each call: pnpm exec playwright-cli; /bin/atb shots.'
+    );
+    expect(retakePrompt(ticket, flow, env)).not.toContain('The fake API from earlier test runs');
+    expect(retakePrompt(ticket, flow, { ...env, mocked: true })).toContain(
+      'The fake API from earlier test runs'
+    );
+  });
+
+  const result = (shots: string[]) =>
+    ({
+      requirements: [
+        {
+          id: 'R1',
+          ok: true,
+          test: '',
+          shots,
+          seen: 'New.',
+          data: 'real',
+          expected: '',
+          found: '',
+          note: ''
+        },
+        {
+          id: 'R9',
+          ok: true,
+          test: '',
+          shots: ['R9-x'],
+          seen: '',
+          data: 'real',
+          expected: '',
+          found: '',
+          note: ''
+        }
+      ],
+      writes: [],
+      fixes: [],
+      summary: 'Agent judged everything fine.'
+    }) as Parameters<typeof applyRetake>[1];
+
+  it('replaces the screenshots and keeps every result, the note and the summary', () => {
+    const out = applyRetake(flow, result(['R1-card']), {
+      files: ['/s/R1-card-light-1400x900.png', '/s/R1-card-dark-1400x900.png'],
+      sizes: ['1400x900']
+    });
+    expect(out.evidence?.R1).toMatchObject({ ok: false, data: 'fake', note: 'Kept.' });
+    expect(out.evidence?.R1?.shots).toEqual([
+      '/s/R1-card-light-1400x900.png',
+      '/s/R1-card-dark-1400x900.png'
+    ]);
+    expect(out.review).toBe('Old summary.');
+    expect(out.evidence?.R2).toEqual({ ok: true, data: 'real' });
+  });
+  it('ignores a requirement that it did not have, and one with no screenshots', () => {
+    const out = applyRetake(flow, result([]));
+    expect(out.evidence?.R1?.shots).toEqual(flow.evidence?.R1?.shots);
+    expect(Object.keys(out.evidence ?? {})).toEqual(['R1', 'R2']);
   });
 });

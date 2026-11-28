@@ -33,6 +33,7 @@ export async function startRun(
     | 'push'
     | 'pr-plan'
     | 'pr'
+    | 'pr-check'
     | 'change' = 'plan',
   body: Record<string, unknown> = {}
 ) {
@@ -44,6 +45,18 @@ export async function startRun(
   }
   const info = await ensureService(env.atb, env.node);
   await callService(info, `/tickets/${key}/${verb}`, body);
+}
+
+/**
+ * Opening a ticket whose pull request is open: the board looks at what GitHub has, and offers the
+ * update when it differs. It changes nothing on GitHub. It is quiet: no message when it cannot.
+ */
+export async function checkPr(key: string) {
+  const f = await loadFlow(key);
+  if (!f?.prPlan?.createdAt) {
+    return;
+  }
+  await startRun(key, 'pr-check').catch(() => undefined);
 }
 
 export async function stopRun(key: string) {

@@ -75,9 +75,22 @@ export function parseTest(output: unknown): TestResult {
   return r.data;
 }
 
+/**
+ * A ticket in Ship that was tested before can take its screenshots again. It stays in Ship: the review
+ * and the checks stand, and only the evidence is replaced. The new screenshots go to the pull request.
+ */
+export function retakesShots(f: Flow | null): boolean {
+  return (
+    f?.stage === 'ship' &&
+    !!f.worktree &&
+    !!f.requirements?.length &&
+    Object.keys(f.evidence ?? {}).length > 0
+  );
+}
+
 /** Why Testing cannot start for this record, or null. */
 export function canTest(f: Flow | null): string | null {
-  if (!f || f.stage !== 'testing') {
+  if (!f || (f.stage !== 'testing' && !retakesShots(f))) {
     return 'Testing starts after Development moves the ticket to Testing.';
   }
   if (!f.worktree) {
@@ -87,6 +100,80 @@ export function canTest(f: Flow | null): string | null {
     return 'The plan has no requirements to test.';
   }
   return null;
+}
+
+/**
+ * The prompt of a retake: the screenshots again for a ticket in Ship. The code is final. The plan can
+ * differ from it, because the developer changed the code on purpose after the plan was made. The
+ * agent changes no file and judges nothing: it only takes the screenshots.
+ */
+export function retakePrompt(
+  t: Ticket,
+  f: Flow,
+  env: Pick<TestEnv, 'url' | 'session' | 'shots' | 'commands' | 'mocked'>
+) {
+  // Only the requirements that had screenshots, with the sets that they had.
+  const sets = (f.requirements ?? []).flatMap((r) => {
+    const names = [...new Set((f.evidence?.[r.id]?.shots ?? []).map(shotSet))];
+    return names.length ? [{ r, names }] : [];
+  });
+  return [
+    `You retake the screenshots of the ticket ${t.key}: ${t.summary}`,
+    'The code in this worktree is final. The developer changed it on purpose after the plan was made.',
+    'The plan below can differ from the code. That is not a failure, and it is not yours to fix.',
+    '',
+    '# Rules',
+    '- Do not change any file of the repository. Do not fix, format or refactor anything. You have no Edit tool.',
+    '- The only file that you may write is .playwright-cli/mock.js, for fake API answers in this browser.',
+    '- Do not judge the requirements. Only take the screenshots again, of the code as it is now.',
+    '',
+    '# Screenshot sets to take again',
+    'Use the same names. Show the same part of the page as before.',
+    ...sets.map(({ r, names }) => `- ${r.id}: ${r.text}. Sets: ${names.join(', ')}`),
+    '',
+    '# How to take them',
+    `- The app of this worktree runs at ${env.url}. A browser is open and logged in.`,
+    `- Drive it with \`pnpm exec playwright-cli -s=${env.session} <command>\` (goto, snapshot, click, fill, resize, eval).`,
+    `- Take a set with \`${env.shots} <name>\`. It takes light and dark at desktop, wide and phone size, and prints the paths.`,
+    '  Add --focus="<heading text or CSS selector>" for the part of the page that the requirement is about.',
+    '  The shots show the viewport, not the whole page: without --focus a phone shot shows only the top.',
+    '- View every screenshot with Read. When a size does not show that part of the page, take the set again with a better target.',
+    '  Try at most 3 times for each set.',
+    '- A 502 or a connection error from the app usually means the network or the dev backend blinked.',
+    '  Wait a few seconds, reload and try again, up to 3 times.',
+    ...(env.mocked
+      ? [
+          '- The fake API from earlier test runs is loaded already, from .playwright-cli/mock.js. Use it.',
+          '  Do not rebuild it. When a state is missing, add it to that file, then load the file again with run-code.'
+        ]
+      : []),
+    `- Shell commands that you may run, one for each call: ${env.commands.join('; ')}. Anything else is refused.`,
+    '',
+    '# Your answer',
+    'For each requirement above, give its id and the names of the sets that you took in `shots`.',
+    'Set ok to true and data to real. Leave the other fields empty. The board ignores them:',
+    'it keeps the earlier results and replaces only the screenshots.'
+  ].join('\n');
+}
+
+/** A retake replaces the screenshots of the requirements that had some. Every other result stays. */
+export function applyRetake(
+  f: Flow,
+  r: TestResult,
+  shotFiles: { files: string[]; sizes: string[] } | null = null
+): Flow {
+  const evidence = { ...f.evidence };
+  for (const x of r.requirements) {
+    const before = evidence[x.id];
+    if (!before || !x.shots.length) {
+      continue;
+    }
+    evidence[x.id] = {
+      ...before,
+      shots: shotFiles ? expandShots(x.shots, shotFiles.files, shotFiles.sizes) : x.shots
+    };
+  }
+  return { ...f, evidence };
 }
 
 /** Where the agent tests: the app's address, the browser session and the commands it may run. */

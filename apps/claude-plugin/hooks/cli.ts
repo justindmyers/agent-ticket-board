@@ -58,6 +58,17 @@ export async function loadTicket($: EngineInterface, key: string) {
     store.error = errorText(e);
   }
   $.ui.invalidate('ui.render');
+  // An open pull request: the board looks at what GitHub has and offers the update if it differs.
+  // It reads only, and it is quiet when it cannot.
+  if (store.detail?.flow?.prPlan?.createdAt && store.open === key) {
+    try {
+      await atb($, ['pr-check', key]);
+      store.detail = await atb<Detail>($, ['ticket', key, '--cached']);
+      $.ui.invalidate('ui.render');
+    } catch {
+      // No answer is not a problem of the ticket.
+    }
+  }
 }
 
 /** While the open ticket has an active agent run, reloads it every 3 seconds. */

@@ -582,6 +582,84 @@ describe('Runs.test', () => {
     );
   });
 
+  it('takes the screenshots again for a ticket in Ship: it stays in Ship, edits nothing, and replaces only the screenshots', async () => {
+    const { dir } = setup();
+    await saveFlow('PROJ-37', {
+      stage: 'ship',
+      worktree: dir,
+      requirements: req,
+      approved: '2026-01-01T00:00:00Z',
+      // An earlier result that failed, with a note. A retake does not judge: it must stay as it is.
+      evidence: {
+        R1: { ok: false, data: 'fake', shots: ['/shots/R1-old-light.png'], note: 'Kept.' }
+      },
+      review: 'Old summary.'
+    });
+    const { query, calls: q } = fakeQuery([init, success(tested)]);
+    const b = fakeBrowser();
+    const { r } = runs(query, { browser: b.browser, shotsCommand: '/bin/node /bin/atb.cjs shots' });
+    const run = await r.test('PROJ-37');
+    // The run says what it is, and the ticket does not move.
+    expect(run).toMatchObject({ stage: 'testing' });
+    expect((await loadFlow('PROJ-37'))?.stage).toBe('ship');
+    await idle(r, 15_000);
+
+    // No tool edits the code: no Edit, and Write only for the fake API file of the test browser.
+    const o = q[0]!.options!;
+    expect(o.tools).not.toContain('Edit');
+    expect(o.allowedTools).toEqual(
+      expect.arrayContaining([
+        'Write(./.playwright-cli/**)',
+        'Bash(pnpm exec playwright-cli:*)',
+        'Bash(/bin/node /bin/atb.cjs shots:*)'
+      ])
+    );
+    expect(o.allowedTools).not.toContain('Edit');
+    expect(o.allowedTools).not.toContain('Write');
+    expect(o.allowedTools?.some((t) => t.startsWith('Bash(pnpm:') || t.startsWith('Bash(nx'))).toBe(
+      false
+    );
+    // The prompt says that the code is final, and gives no plan to act on.
+    const p = q[0]!.prompt as string;
+    expect(p).toContain('The code in this worktree is final');
+    expect(p).toContain('Do not change any file of the repository');
+    expect(p).toContain('R1-old-light');
+    expect(p).not.toMatch(/fix the code/i);
+    expect(p).not.toContain('# Comments from the developer');
+    expect(p).not.toContain('# Assumptions to check');
+
+    const f = await loadFlow('PROJ-37');
+    expect(f?.stage).toBe('ship');
+    expect(f?.approved).toBe('2026-01-01T00:00:00Z');
+    // Only the screenshots are new. The result, the note and the summary stand.
+    expect(f?.evidence?.R1).toMatchObject({ ok: false, data: 'fake', note: 'Kept.' });
+    expect(f?.evidence?.R1?.shots).toEqual(['/shots/R1-light.png']);
+    expect(f?.review).toBe('Old summary.');
+    expect(f?.run).toMatchObject({ stage: 'testing', state: 'done' });
+    expect(f?.need?.actions.some((a) => a.id === 'approveTesting')).toBeFalsy();
+  });
+
+  it('gives the test in the Testing stage its edit tools and its full prompt, as before', async () => {
+    const { dir } = setup();
+    await saveFlow('PROJ-39', { stage: 'testing', worktree: dir, requirements: req });
+    const { query, calls: q } = fakeQuery([init, success(tested)]);
+    const { r } = runs(query, { browser: fakeBrowser().browser });
+    await r.test('PROJ-39');
+    await idle(r, 15_000);
+    expect(q[0]!.options!.tools).toContain('Edit');
+    expect(q[0]!.prompt).toContain('# Requirements');
+    expect(q[0]!.prompt).not.toContain('The code in this worktree is final');
+  });
+
+  it('does not take screenshots again for a ticket in Ship that was never tested', async () => {
+    const { dir } = setup();
+    await saveFlow('PROJ-36', { stage: 'ship', worktree: dir, requirements: req });
+    const { r } = runs(fakeQuery([init, success(tested)]).query, {
+      browser: fakeBrowser().browser
+    });
+    await expect(r.test('PROJ-36')).rejects.toThrow(/Testing starts after/);
+  });
+
   it('loads the fake API of earlier test runs, and tells the agent to extend it', async () => {
     const { dir } = setup();
     mkdirSync(join(dir, '.playwright-cli'), { recursive: true });
@@ -1136,6 +1214,45 @@ describe('The push and the pull request, as jobs', () => {
     });
     expect((await loadFlow(key))?.prPlan?.body).toContain('Another summary.');
     expect(g.calls.every((c) => c[1] === 'list')).toBe(true);
+  });
+
+  it('looks at the open pull request when the ticket is opened, at most once in a while, and never writes', async () => {
+    const key = 'PROJ-98';
+    await ticketOf(key);
+    const first = runs(fakeQuery([]).query, { gh: fakeGh().gh }).r;
+    await first.pushPlan(key);
+    await done(key);
+    await first.push(key);
+    await vi.waitFor(async () => expect((await loadFlow(key))?.prPlan).toBeDefined(), {
+      timeout: 10_000
+    });
+    await done(key);
+    await first.pr(key);
+    await vi.waitFor(async () => expect((await loadFlow(key))?.prPlan?.url).toBeDefined(), {
+      timeout: 10_000
+    });
+    await done(key);
+
+    const g = fakeGh({ existing: 'https://github.com/acme/web/pull/7' });
+    const { r } = runs(fakeQuery([]).query, { gh: g.gh });
+    // Nothing differs from what GitHub got: it looks, and shows nothing.
+    expect(await r.checkPr(key)).toEqual({ checked: true, changed: false });
+    // It does not look again at once.
+    expect(await r.checkPr(key)).toEqual({ checked: false, changed: false });
+    // The body changes. The next look shows the update.
+    const f = (await loadFlow(key))!;
+    await saveFlow(key, { ...f, commits: { plan: [], done: [], summary: 'Another summary.' } });
+    expect(await r.checkPr(key, 0)).toEqual({ checked: true, changed: true });
+    expect((await loadFlow(key))?.prPlan?.update).toBe(true);
+    expect(g.calls.every((c) => c[1] === 'list')).toBe(true);
+  });
+
+  it('does not look at a ticket with no pull request', async () => {
+    await ticketOf('PROJ-99');
+    const g = fakeGh();
+    const { r } = runs(fakeQuery([]).query, { gh: g.gh });
+    expect(await r.checkPr('PROJ-99', 0)).toEqual({ checked: false, changed: false });
+    expect(g.calls).toHaveLength(0);
   });
 
   it('keeps the push and says why when the pull request cannot be built', async () => {

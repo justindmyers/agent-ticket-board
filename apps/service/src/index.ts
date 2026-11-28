@@ -178,6 +178,8 @@ export async function serve() {
     // The draft pull request, in two steps like the push.
     'POST /tickets/:key/pr-plan': async ({ key }) => runs.prPlan(key!),
     'POST /tickets/:key/pr': async ({ key }) => runs.pr(key!),
+    // Read-only: shows an update of the open pull request when it differs from what GitHub got.
+    'POST /tickets/:key/pr-check': async ({ key }) => runs.checkPr(key!),
     'POST /tickets/:key/review': async ({ key }) => runs.review(key!),
     'POST /tickets/:key/gate': async ({ key }) => runs.gate(key!),
     'POST /tickets/:key/restart': async ({ key }) => runs.startOver(key!),
