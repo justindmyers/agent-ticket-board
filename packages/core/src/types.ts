@@ -85,6 +85,8 @@ export type PrPlan = {
   updatedAt?: string;
   /** GitHub made the pull request, but a screenshot did not upload. */
   warning?: string;
+  /** Some screenshots were left out because the code changed after them. Testing again takes new ones. */
+  stale?: boolean;
   /** A hash of the title, the body and the screenshot files of this plan. */
   fingerprint?: string;
   /** The fingerprint of what GitHub got last. A plan with another one is a change to send. */

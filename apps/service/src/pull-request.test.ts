@@ -349,7 +349,14 @@ describe('refreshPr: the update that the board builds by itself', () => {
     await pushed(key, wt);
     const f = await refreshPr(key, undefined, gh(), () => 'auto');
     expect(f?.prPlan).toMatchObject({ update: true, url: URL, at: 'auto', createdAt: 'made' });
-    expect(f?.need?.actions[0]?.id).toBe('createPr');
+    // The commit is newer than the screenshots, so the banner also offers new ones.
+    expect(f?.need?.actions.map((a) => a.id)).toEqual([
+      'startTesting',
+      'createPr',
+      'showPr',
+      'openWorktree'
+    ]);
+    expect(f?.prPlan?.stale).toBe(true);
     expect(f?.prPlan?.body).toContain('add the reset control');
     const e = (await readTimeline(key)).filter((x) => x.type === 'pr.planned').at(-1)!;
     expect(e).toMatchObject({ auto: true, update: true });
@@ -419,6 +426,82 @@ describe('refreshPr: the update that the board builds by itself', () => {
     const g = fakeGh({ existing: URL });
     await refreshPr(key, undefined, g.gh);
     expect(g.calls.every((c) => c.args[1] === 'list')).toBe(true);
+  });
+});
+
+describe('an update made without current screenshots', () => {
+  const URL = 'https://github.com/acme/web/pull/7';
+  const age = (root: string) => {
+    for (const n of readdirSync(join(root, 'shots'))) {
+      utimesSync(join(root, 'shots', n), 1000, 1000);
+    }
+  };
+  /** A draft that is open, and then the screenshots become older than the code. */
+  async function opened() {
+    const t = await ticket();
+    await planPr(t.key, undefined, fakeGh().gh, () => 'first');
+    await doPr(t.key, undefined, fakeGh().gh, () => 'made');
+    age(t.root);
+    return t;
+  }
+  const gh = () => fakeGh({ existing: URL }).gh;
+  const ids = async (key: string) => (await loadFlow(key))?.need?.actions.map((a) => a.id);
+
+  it('keeps the way to new screenshots after the update is made', async () => {
+    const { key } = await opened();
+    const waiting = await refreshPr(key, undefined, gh());
+    expect(waiting?.need?.actions.map((a) => a.label)).toEqual([
+      'Test again for new screenshots',
+      'Update without screenshots',
+      'Build the preview again',
+      'Open worktree'
+    ]);
+    const done = await doPr(key, undefined, gh(), () => 'updated');
+    expect(done.prPlan).toMatchObject({ stale: true, updatedAt: 'updated' });
+    expect(done.need?.actions.map((a) => a.id)).toEqual(['startTesting', 'openWorktree']);
+    expect(done.need?.detail).toMatch(/no current screenshots/);
+    // A look afterwards finds nothing to send, and keeps the banner as it is.
+    expect(await refreshPr(key, undefined, gh())).toBeNull();
+    expect(await ids(key)).toEqual(['startTesting', 'openWorktree']);
+  });
+
+  it('brings the banner back to a record that was updated before the board knew', async () => {
+    const { key } = await opened();
+    await refreshPr(key, undefined, gh());
+    await doPr(key, undefined, gh(), () => 'updated');
+    // The record as an older board left it: no flag, and the plain note.
+    const f = (await loadFlow(key))!;
+    const plan = { ...f.prPlan! };
+    delete plan.stale;
+    await saveFlow(key, {
+      ...f,
+      prPlan: plan,
+      need: {
+        kind: 'decision',
+        ask: `The pull request is updated: ${URL}`,
+        actions: [{ id: 'openWorktree', label: 'Open worktree' }]
+      }
+    });
+    const next = await refreshPr(key, undefined, gh());
+    expect(next?.prPlan?.stale).toBe(true);
+    expect(next?.need?.actions.map((a) => a.id)).toEqual(['startTesting', 'openWorktree']);
+  });
+
+  it('takes the banner away when new screenshots make the pull request current', async () => {
+    const { key, root } = await opened();
+    await refreshPr(key, undefined, gh());
+    await doPr(key, undefined, gh(), () => 'updated');
+    // Testing took new screenshots: the files are newer than the code now.
+    for (const n of readdirSync(join(root, 'shots'))) {
+      const now = new Date(Date.now() + 60_000);
+      utimesSync(join(root, 'shots', n), now, now);
+    }
+    const f = await refreshPr(key, undefined, gh());
+    // The body now has images, so there is an update to send, with no way to test again.
+    expect(f?.prPlan?.update).toBe(true);
+    expect(f?.prPlan?.stale).toBeUndefined();
+    expect(f?.need?.actions.map((a) => a.id)).toEqual(['createPr', 'showPr', 'openWorktree']);
+    expect(f?.prPlan?.attach.length).toBeGreaterThan(0);
   });
 });
 

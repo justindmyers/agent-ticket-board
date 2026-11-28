@@ -86,19 +86,36 @@ export type BodyFacts = {
 /** The most screenshots on a pull request. A reviewer needs the views, not every size of each. */
 export const MAX_SHOTS = 6;
 
+const SHOT_NAME = /^(.*)-(light|dark)-(\d+)x\d+(\.\w+)$/;
+
+/** The size of a screenshot, by its width: laptop, ultrawide or mobile. */
+export const sizeOf = (width: number) =>
+  width >= 2000 ? 'ultrawide' : width <= 500 ? 'mobile' : 'laptop';
+
 /**
- * The screenshots for the pull request: the first one of each requirement, once. A view that many
- * requirements show has the same files in each, so it counts once. No more than `max`.
+ * The screenshots for the pull request: the first view of each requirement, once, at the three
+ * sizes (laptop, ultrawide, mobile), in the light theme. A view that many requirements show counts
+ * once. No more than `max` views. A file that does not name a theme and a size stands alone.
  */
 export function pickShots(
   sets: { text: string; shots: string[] }[],
   max = MAX_SHOTS
 ): { path: string; alt: string }[] {
   const out: { path: string; alt: string }[] = [];
+  const seen = new Set<string>();
   for (const s of sets) {
     const first = s.shots[0];
-    if (first && out.length < max && !out.some((o) => o.path === first)) {
-      out.push({ path: first, alt: s.text.slice(0, 100) });
+    const view = first ? (SHOT_NAME.exec(first)?.[1] ?? first) : '';
+    if (!first || seen.has(view) || seen.size >= max) {
+      continue;
+    }
+    seen.add(view);
+    const mine = s.shots.filter((p) => (SHOT_NAME.exec(p)?.[1] ?? p) === view);
+    const light = mine.filter((p) => SHOT_NAME.exec(p)?.[2] === 'light');
+    for (const p of light.length ? light : [first]) {
+      const m = SHOT_NAME.exec(p);
+      const size = m ? ` (${sizeOf(Number(m[3]))})` : '';
+      out.push({ path: p, alt: `${s.text.slice(0, 100 - size.length)}${size}` });
     }
   }
   return out;
@@ -225,6 +242,10 @@ export function dropPendingPr(f: Flow): Flow {
 function planPrFlowLoud(f: Flow, plan: Omit<PrPlan, 'at'>, at: string): Flow {
   const n = plan.attach.length;
   const shots = n ? ` ${n} screenshot${n === 1 ? '' : 's'} go with it.` : '';
+  // The screenshots are older than the code. The way to new ones is to test again, so the banner has it.
+  const none = !!plan.stale && n === 0;
+  const test = plan.stale ? [{ id: 'startTesting', label: 'Test again for new screenshots' }] : [];
+  const noShots = none ? ' No screenshots go with it: they are older than the code.' : '';
   return {
     ...f,
     prPlan: { ...plan, at },
@@ -232,9 +253,13 @@ function planPrFlowLoud(f: Flow, plan: Omit<PrPlan, 'at'>, at: string): Flow {
       ? {
           kind: 'decision',
           ask: `Ready to update the draft pull request ${plan.url}.`,
-          detail: `The title and the body below replace the ones on GitHub. The title is: ${plan.title}${shots}`,
+          detail: `The title and the body below replace the ones on GitHub. The title is: ${plan.title}${shots}${noShots}`,
           actions: [
-            { id: 'createPr', label: 'Update the pull request' },
+            ...test,
+            {
+              id: 'createPr',
+              label: none ? 'Update without screenshots' : 'Update the pull request'
+            },
             { id: 'showPr', label: 'Build the preview again' },
             { id: 'openWorktree', label: 'Open worktree' }
           ]
@@ -242,9 +267,13 @@ function planPrFlowLoud(f: Flow, plan: Omit<PrPlan, 'at'>, at: string): Flow {
       : {
           kind: 'decision',
           ask: `Ready to create a draft pull request from ${plan.head} into ${plan.base}.`,
-          detail: `It is a draft. The title is: ${plan.title}${shots}`,
+          detail: `It is a draft. The title is: ${plan.title}${shots}${noShots}`,
           actions: [
-            { id: 'createPr', label: 'Create the draft pull request' },
+            ...test,
+            {
+              id: 'createPr',
+              label: none ? 'Create without screenshots' : 'Create the draft pull request'
+            },
             { id: 'showPr', label: 'Build the preview again' },
             { id: 'openWorktree', label: 'Open worktree' }
           ]
@@ -273,10 +302,60 @@ export function madePrFlow(f: Flow, url: string, at: string, warning?: string): 
       ask: updated
         ? `The pull request is updated: ${url}`
         : `The draft pull request is open: ${url}`,
-      detail: warning ?? 'It is a draft. Mark it ready for review on GitHub when you are ready.',
-      actions: [{ id: 'openWorktree', label: 'Open worktree' }]
+      detail:
+        warning ??
+        (plan.stale
+          ? STALE_DETAIL
+          : 'It is a draft. Mark it ready for review on GitHub when you are ready.'),
+      actions: plan.stale ? [TEST_AGAIN, OPEN_WORKTREE] : [OPEN_WORKTREE]
     }
   };
+}
+
+const TEST_AGAIN = { id: 'startTesting', label: 'Test again for new screenshots' };
+const OPEN_WORKTREE = { id: 'openWorktree', label: 'Open worktree' };
+const STALE_DETAIL =
+  'It has no current screenshots: the code changed after them. Test again, and the board offers the update with new ones.';
+
+function staleNeed(plan: PrPlan): NonNullable<Flow['need']> {
+  return {
+    kind: 'decision',
+    ask: `The pull request is up to date: ${plan.url}`,
+    detail: STALE_DETAIL,
+    actions: [TEST_AGAIN, OPEN_WORKTREE]
+  };
+}
+
+/**
+ * The pull request is up to date, but its screenshots are older than the code, or are not any more.
+ * Returns the new record, or null when nothing changes. The banner leads to Testing.
+ */
+export function noteStalePr(f: Flow, stale: boolean): Flow | null {
+  const plan = f.prPlan;
+  // The flag is set already, but the banner is gone (a run that was stopped took it away): put it back.
+  if (plan && stale && plan.stale && !f.need) {
+    return { ...f, need: staleNeed(plan) };
+  }
+  if (!plan || !!plan.stale === stale) {
+    return null;
+  }
+  if (stale) {
+    return {
+      ...f,
+      prPlan: { ...plan, stale: true },
+      need: aboutPr(f.need) ? staleNeed(plan) : f.need!
+    };
+  }
+  const rest: PrPlan = { ...plan };
+  delete rest.stale;
+  const out: Flow = { ...f, prPlan: rest };
+  if (
+    f.need?.actions.some((a) => a.id === 'startTesting') &&
+    !f.need.actions.some((a) => a.id === 'createPr')
+  ) {
+    delete out.need;
+  }
+  return out;
 }
 
 /** The address in the output of `gh pr create`, or null. */

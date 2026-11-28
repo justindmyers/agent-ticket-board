@@ -69,6 +69,7 @@ export {
   DEFAULT_TEMPLATE,
   dropPendingPr,
   madePrFlow,
+  noteStalePr,
   MAX_SHOTS,
   parseTitle,
   pickShots,

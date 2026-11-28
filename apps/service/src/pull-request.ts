@@ -15,6 +15,7 @@ import {
   audit,
   CONFIG,
   dropPendingPr,
+  noteStalePr,
   loadFlow,
   madePrFlow,
   planPrFlow,
@@ -124,7 +125,8 @@ function screenshots(f: Flow, worktree: string) {
     attach,
     checks,
     shots: attach.map((a) => ({ ref: `./${a.name}`, alt: a.alt })),
-    note
+    note,
+    stale: stale.size > 0
   };
 }
 
@@ -207,7 +209,7 @@ async function buildPlan(
   if (bad) {
     throw new Error(bad);
   }
-  const { attach, checks, shots, note } = screenshots(f, f.worktree!);
+  const { attach, checks, shots, note, stale } = screenshots(f, f.worktree!);
   const body = prBody(readTemplate(f.worktree!), {
     key,
     jiraUrl: ticketUrl(key),
@@ -227,6 +229,7 @@ async function buildPlan(
       commits: x.commits.length,
       fingerprint: fingerprint(title, body, attach),
       ...(note ? { warning: note } : {}),
+      ...(stale ? { stale: true } : {}),
       ...(own
         ? {
             update: true,
@@ -300,13 +303,20 @@ export async function refreshPr(
   }
   const same = built.plan.fingerprint === cur.sent;
   if (same) {
-    if (!cur.update) {
+    // An update was waiting, and the work since then made it the same as GitHub: nothing is left to
+    // send. The screenshots may still be old: then the banner leads to Testing.
+    const base = cur.update ? dropPendingPr(f) : f;
+    const next = noteStalePr(base, !!built.plan.stale) ?? (cur.update ? base : null);
+    if (!next) {
       return null;
     }
-    // An update was waiting, and the work since then made it the same as GitHub: nothing is left to send.
-    const next = dropPendingPr(f);
     await saveFlow(key, next, 'service');
-    await audit(key, 'service', 'pr.planned', { auto: true, update: false, same: true });
+    await audit(key, 'service', 'pr.planned', {
+      auto: true,
+      update: false,
+      same: true,
+      stale: !!next.prPlan?.stale
+    });
     return next;
   }
   const next = planPrFlow(f, built.plan, now(), true);

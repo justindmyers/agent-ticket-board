@@ -70,6 +70,21 @@ describe('reconcile', () => {
     expect(reconcile(waiting, 'Code Review', pr('Open', 2))!.need?.kind).toBe('problem');
   });
 
+  it('keeps the way to new screenshots while the pull request is open', () => {
+    const f: Flow = {
+      stage: 'ship',
+      prPlan: { stale: true } as Flow['prPlan'],
+      need: {
+        kind: 'decision',
+        ask: 'Up to date.',
+        actions: [{ id: 'startTesting', label: 'Test again for new screenshots' }]
+      }
+    };
+    expect(reconcile(f, 'Code Review', pr('Open'))!.need?.actions[0]?.id).toBe('startTesting');
+    // Without the flag, it is a note that GitHub's own state replaces.
+    expect(reconcile({ ...f, prPlan: undefined }, 'Code Review', pr('Open'))!.need).toBeUndefined();
+  });
+
   it('does not change open work that has no pull request', () => {
     expect(reconcile(dev, 'In Progress', null)).toEqual(dev);
   });

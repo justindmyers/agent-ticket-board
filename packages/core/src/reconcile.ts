@@ -79,8 +79,13 @@ export function reconcile(
           { id: 'openPr', label: 'View the PR' }
         ]
       };
-    } else if (!f.need?.actions.some((a) => a.id === 'createPr')) {
-      // An update that waits for approval stays: it is the step that the developer is in.
+    } else if (
+      !f.need?.actions.some(
+        (a) => a.id === 'createPr' || (a.id === 'startTesting' && f.prPlan?.stale)
+      )
+    ) {
+      // An update that waits for approval, or the way to new screenshots, stays: it is the step
+      // that the developer is in.
       delete out.need;
     }
   }
