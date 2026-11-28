@@ -161,7 +161,7 @@ describe('pickShots', () => {
       'light-390x844',
       'dark-390x844'
     ].map((v) => `/s/${set}-${v}.png`);
-  it('takes laptop, ultrawide and mobile for each view, however many requirements show it', () => {
+  it('takes laptop, ultrawide and mobile, light and dark, for each view, however many requirements show it', () => {
     const list = six('list');
     const details = six('details');
     const picked = pickShots([
@@ -172,21 +172,26 @@ describe('pickShots', () => {
       { text: 'R5 details', shots: details },
       { text: 'R6 both', shots: [...list, ...details] }
     ]);
-    expect(picked).toEqual([
-      { path: '/s/list-light-1400x900.png', alt: 'R1 list (laptop)' },
-      { path: '/s/list-light-3440x1440.png', alt: 'R1 list (ultrawide)' },
-      { path: '/s/list-light-390x844.png', alt: 'R1 list (mobile)' },
-      { path: '/s/details-light-1400x900.png', alt: 'R5 details (laptop)' },
-      { path: '/s/details-light-3440x1440.png', alt: 'R5 details (ultrawide)' },
-      { path: '/s/details-light-390x844.png', alt: 'R5 details (mobile)' }
-    ]);
+    const names = (set: string) =>
+      [
+        ['light-1400x900', 'laptop, light'],
+        ['dark-1400x900', 'laptop, dark'],
+        ['light-3440x1440', 'ultrawide, light'],
+        ['dark-3440x1440', 'ultrawide, dark'],
+        ['light-390x844', 'mobile, light'],
+        ['dark-390x844', 'mobile, dark']
+      ].map(([f, l]) => ({
+        path: `/s/${set}-${f}.png`,
+        alt: `${set === 'list' ? 'R1 list' : 'R5 details'} (${l})`
+      }));
+    expect(picked).toEqual([...names('list'), ...names('details')]);
   });
   it('takes no more views than the limit', () => {
     const sets = Array.from({ length: 11 }, (_, i) => ({ text: `R${i}`, shots: [`/s/${i}.png`] }));
     expect(pickShots(sets)).toHaveLength(MAX_SHOTS);
     expect(pickShots(sets, 3).map((s) => s.path)).toEqual(['/s/0.png', '/s/1.png', '/s/2.png']);
     const three = Array.from({ length: 9 }, (_, i) => ({ text: `R${i}`, shots: six(`v${i}`) }));
-    expect(pickShots(three)).toHaveLength(MAX_SHOTS * 3);
+    expect(pickShots(three)).toHaveLength(MAX_SHOTS * 6);
   });
   it('shortens a long requirement for the alt text', () => {
     expect(pickShots([{ text: 'x'.repeat(300), shots: ['/s/a.png'] }])[0]!.alt).toHaveLength(100);

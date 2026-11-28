@@ -331,7 +331,7 @@ Parts of M3 work as well:
 
 - Ship has a push step and a draft pull request step. Each one shows what it will do, and runs only after the developer approves it.
 - The pull request has one card. The board updates its title, body and screenshots by itself when they differ from what GitHub has. It never writes to the tracker.
-- The pull request shows each view at three sizes: laptop, ultrawide and mobile. A screenshot that is older than the code is left out, and the board offers a new test.
+- The pull request shows each view at three sizes, laptop, ultrawide and mobile, in light and dark. A screenshot that is older than the code is left out, and the board offers a new test.
 - A new test from Ship takes only the screenshots again. The agent cannot edit any file, and the earlier results stand.
 - Edits made outside the board show in their own section, so no work is hidden.
 - Every button has a tooltip that says which tools or calls it runs.

@@ -94,7 +94,7 @@ export const sizeOf = (width: number) =>
 
 /**
  * The screenshots for the pull request: the first view of each requirement, once, at the three
- * sizes (laptop, ultrawide, mobile), in the light theme. A view that many requirements show counts
+ * sizes (laptop, ultrawide, mobile), each in the light and the dark theme. A view that many requirements show counts
  * once. No more than `max` views. A file that does not name a theme and a size stands alone.
  */
 export function pickShots(
@@ -111,10 +111,9 @@ export function pickShots(
     }
     seen.add(view);
     const mine = s.shots.filter((p) => (SHOT_NAME.exec(p)?.[1] ?? p) === view);
-    const light = mine.filter((p) => SHOT_NAME.exec(p)?.[2] === 'light');
-    for (const p of light.length ? light : [first]) {
+    for (const p of mine) {
       const m = SHOT_NAME.exec(p);
-      const size = m ? ` (${sizeOf(Number(m[3]))})` : '';
+      const size = m ? ` (${sizeOf(Number(m[3]))}, ${m[2]})` : '';
       out.push({ path: p, alt: `${s.text.slice(0, 100 - size.length)}${size}` });
     }
   }
