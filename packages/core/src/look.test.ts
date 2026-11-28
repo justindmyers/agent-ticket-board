@@ -276,7 +276,7 @@ describe('actionHelp', () => {
     for (const dir of dirs) {
       for (const f of readdirSync(dir).filter((n) => n.endsWith('.ts') && !n.includes('.test.'))) {
         for (const m of readFileSync(join(dir, f), 'utf8').matchAll(
-          /\{ id: '([A-Za-z:]+)',\s*label:/g
+          /\{\s*id: '([A-Za-z:]+)',\s*label:/g
         )) {
           found.add(m[1]!);
         }
@@ -321,6 +321,11 @@ describe('actionHelp', () => {
     const h = actionHelp('move:Verifying')!;
     expect(h).toContain('Verifying');
     expect(h).toContain('only write to Jira');
+  });
+  it('says that a retake from Ship changes no code', () => {
+    expect(actionHelp('startTesting', { stage: 'ship' })).toContain('changes no code');
+    expect(actionHelp('startTesting', { stage: 'ship' })).toContain('stays in Ship');
+    expect(actionHelp('startTesting')).toContain('may make the writes');
   });
   it('has nothing for an id that it does not know', () => {
     expect(actionHelp('nope')).toBeUndefined();

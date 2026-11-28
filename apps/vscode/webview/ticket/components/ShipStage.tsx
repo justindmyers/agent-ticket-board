@@ -17,7 +17,8 @@ type Props = { f: Flow; act: Act; theme: Theme };
  * The step that the banner asks you to approve is the one on top, so you see it before you press.
  */
 export function ShipStage({ f, act, theme }: Props) {
-  const running = f.run?.stage === 'ship' && runActive(f);
+  // A Testing run on a ticket in Ship takes the screenshots again: it shows here.
+  const running = (f.run?.stage === 'ship' || f.run?.stage === 'testing') && runActive(f);
   const steps = (
     <>
       {running && <RunSection run={f.run!} act={act} theme={theme} />}

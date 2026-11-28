@@ -17,14 +17,14 @@ import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import { useNarrow } from '../hooks/useNarrow';
 import { useTitleFocus } from '../hooks/useTitleFocus';
 import { ambientGlow } from '../utils/glow';
-import { BOARD, SIDEBAR } from '../utils/mode';
+import { BOARD, INITIAL_KEY, SIDEBAR } from '../utils/mode';
 import { SprintHeader } from './SprintHeader';
 
 export function App() {
   const [data, setData] = useState<Snapshot | null>(null);
   const [offline, setOffline] = useState(false);
   const [detail, setDetail] = useState<Detail | null>(null);
-  const [selected, setSelected] = usePersisted<string | null>('selected', null);
+  const [selected, setSelected] = usePersisted<string | null>('selected', null, INITIAL_KEY);
   const [width, setWidth] = usePersisted('queueWidth', 340);
   const [tabs, setTabs] = usePersisted<Record<string, StageId>>('tabs', {});
   const [drafts, setDrafts] = usePersisted<Record<string, string>>('drafts', {});

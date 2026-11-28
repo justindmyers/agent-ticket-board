@@ -48,13 +48,13 @@ const THEMES = {
   }
 };
 
-function page(theme, mode) {
+function page(theme, mode, key) {
   const t = THEMES[theme];
-  const file = path.join(OUT, `inbox-${theme}-${mode}.html`);
+  const file = path.join(OUT, `inbox-${theme}-${mode}${key ? '-' + key : ''}.html`);
   fs.writeFileSync(
     file,
     `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Agent Ticket Board</title><style>:root{${t.vars}}</style>
-<link rel="stylesheet" href="../../media/webview/inbox.css"></head><body class="${t.cls}" data-mode="${mode}"><div id="root"></div>
+<link rel="stylesheet" href="../../media/webview/inbox.css"></head><body class="${t.cls}" data-mode="${mode}"${key ? ` data-key="${key}"` : ''}><div id="root"></div>
 <script>window.__sent=[];window.__hooks=[];window.__state=null;window.acquireVsCodeApi=()=>({postMessage:m=>{window.__sent.push(m);window.__hooks.forEach(h=>h(m))},getState:()=>window.__state,setState:s=>{window.__state=s}});</script><script type="module" src="../../media/webview/inbox.js"></script></body></html>`
   );
   return 'http://127.0.0.1:' + PORT + '/test-harness/out/' + path.basename(file);
@@ -1057,6 +1057,75 @@ function page(theme, mode) {
   await axe(sn, 'dark/settings-narrow');
   await sn.screenshot({ path: path.join(OUT, 'settings-dark-narrow.png'), fullPage: true });
   await sn.close();
+
+  // A panel opened for a ticket that is not the first: it never shows another one as selected, not even
+  // for a moment. Every selection that the list ever shows is recorded from before the data arrives.
+  const seenSelections = async (key, order) => {
+    const p = await b.newPage({ viewport: { width: 1100, height: 800 } });
+    p.on('pageerror', (e) => report.errors.push(`initial-select: ${e.message}`));
+    await p.goto(page('dark', 'split', key));
+    await p.exposeFunction('__detail', (k) => detail(k));
+    await p.evaluate((order) => {
+      window.__hooks.push((m) => {
+        if (m.type === 'select') window.__detail(m.key).then((d) => window.postMessage(d, '*'));
+      });
+      window.__seen = [];
+      const look = () => {
+        for (const o of document.querySelectorAll('[role=option][aria-selected="true"]')) {
+          // The row text runs the key into the age: match the known keys, the longest first.
+          const k = [...order]
+            .sort((x, y) => y.length - x.length)
+            .find((x) => o.textContent.startsWith(x));
+          if (k && !window.__seen.includes(k)) window.__seen.push(k);
+        }
+      };
+      new MutationObserver(look).observe(document.body, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        attributeFilter: ['aria-selected']
+      });
+    }, order);
+    await p.waitForFunction(() => window.__sent.some((m) => m.type === 'ready'));
+    await p.evaluate((m) => window.postMessage(m, '*'), {
+      type: 'data',
+      at: sprint.at,
+      groups,
+      updating: false,
+      pending: 0
+    });
+    await p.waitForSelector('[role=option]');
+    // The host answers a few hundred milliseconds later with its own select: wait for it too.
+    await p.waitForTimeout(700);
+    if (key) {
+      await p.evaluate((k) => window.postMessage({ type: 'select', key: k }, '*'), key);
+    }
+    await p.waitForTimeout(400);
+    const out = await p.evaluate(() => ({
+      seen: window.__seen,
+      sent: window.__sent.filter((m) => m.type === 'select').map((m) => m.key)
+    }));
+    await p.close();
+    return out;
+  };
+  const order = groups.flatMap((g) => g.tickets.map((t) => t.key));
+  const target = order[2];
+  kb.initialSelect = {
+    first: order[0],
+    target,
+    opened: await seenSelections(target, order),
+    plain: await seenSelections(undefined, order)
+  };
+  if (kb.initialSelect.opened.seen.join() !== target) {
+    report.errors.push(
+      `initial-select: expected only ${target} to be shown selected, saw ${kb.initialSelect.opened.seen.join()}`
+    );
+  }
+  if (kb.initialSelect.opened.sent.some((k) => k !== target)) {
+    report.errors.push(
+      `initial-select: the page asked the host to select ${kb.initialSelect.opened.sent.join()}`
+    );
+  }
 
   fs.writeFileSync(path.join(OUT, 'inbox-report.json'), JSON.stringify(report, null, 1));
   const summary = Object.entries(report.axe).map(

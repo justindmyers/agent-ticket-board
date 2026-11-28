@@ -407,6 +407,7 @@ export const outsideMark = (kind: 'changed' | 'new' | 'deleted') =>
 
 type HelpFacts =
   | {
+      stage?: string;
       push?: { branch?: string };
       prPlan?: { update?: boolean; createdAt?: string };
     }
@@ -426,8 +427,10 @@ const HELP: Record<string, string | ((f: HelpFacts) => string)> = {
     'Starts the build agent in the worktree. It changes code, but it does not commit or push. The board then runs your checks.',
   toTesting:
     'Moves the ticket to Testing. No agent runs yet. The writes that you approved become allowed in the test.',
-  startTesting:
-    'Starts the test agent. It starts the app, drives a browser, takes screenshots and may make the writes that you approved.',
+  startTesting: (f) =>
+    f?.stage === 'ship'
+      ? 'Starts the test agent to take the screenshots again. It drives a browser and changes no code. The ticket stays in Ship.'
+      : 'Starts the test agent. It starts the app, drives a browser, takes screenshots and may make the writes that you approved.',
   approveTesting:
     'Approves the tested change. It closes the test browser and starts the code review.',
   startCodeReview:

@@ -1133,6 +1133,46 @@ for (const surface of ['desktop', 'terminal'] as const) {
     await ui.unmount();
   });
 
+  const openPr = {
+    stage: 'ship',
+    prPlan: {
+      title: 't',
+      body: 'b',
+      base: 'main',
+      head: 'feature/PROJ-1-x',
+      attach: [],
+      commits: 1,
+      at: 'n',
+      createdAt: 'm',
+      url: 'https://github.com/acme/web/pull/7'
+    }
+  };
+  test(`${surface}: opening a ticket with an open pull request checks it`, async ($, on) => {
+    const calls: string[][] = [];
+    const ui = await openShip($, on, openPr, {}, calls);
+    await tick();
+    expect(calls).toContainEqual(['pr-check', 'PROJ-102']);
+    await ui.unmount();
+  });
+
+  test(`${surface}: opening a ticket with no pull request checks nothing`, async ($, on) => {
+    const calls: string[][] = [];
+    const ui = await openShip($, on, { stage: 'ship' }, {}, calls);
+    await tick();
+    expect(calls.some((c) => c[0] === 'pr-check')).toBe(false);
+    await ui.unmount();
+  });
+
+  test(`${surface}: a Testing run on a ticket in Ship shows in Ship, so the retake is seen`, async ($, on) => {
+    const flow = {
+      stage: 'ship',
+      run: { id: 'r', state: 'running', stage: 'testing', model: 'sonnet', started: 'now' }
+    };
+    const ui = await openShip($, on, flow);
+    expect(!!(await ui.find({ type: 'Text', text: /Testing now/ }))).toBe(true);
+    await ui.unmount();
+  });
+
   test(`${surface}: an open pull request has no button for the update, only the link`, async ($, on) => {
     const flow = {
       stage: 'ship',
