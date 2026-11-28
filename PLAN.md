@@ -327,6 +327,17 @@ M1 is done. In M2, these parts work in both clients:
 
 Testing works too: the agent checks its own screenshots in the live app before the developer sees them. Development is one agent session for now. The reviewer agents and the verifier come in M3.
 
+Parts of M3 work as well:
+
+- Ship has a push step and a draft pull request step. Each one shows what it will do, and runs only after the developer approves it.
+- The pull request has one card. The board updates its title, body and screenshots by itself when they differ from what GitHub has. It never writes to the tracker.
+- The pull request shows each view at three sizes: laptop, ultrawide and mobile. A screenshot that is older than the code is left out, and the board offers a new test.
+- A new test from Ship takes only the screenshots again. The agent cannot edit any file, and the earlier results stand.
+- Edits made outside the board show in their own section, so no work is hidden.
+- Every button has a tooltip that says which tools or calls it runs.
+
+`ROADMAP.md` lists what is still open in M3.
+
 ## 15. Open questions
 
 - None at this time. The license is MIT. The name is Agent Ticket Board.
