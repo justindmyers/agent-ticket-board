@@ -81,3 +81,4 @@ export {
   prUrlOf,
   type BodyFacts
 } from './pull-request';
+export * from './failure';

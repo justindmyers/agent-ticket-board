@@ -47,7 +47,8 @@ import {
   HOME,
   memorySection,
   projectMemory,
-  boardCommand
+  boardCommand,
+  describeFailure
 } from '@agent-ticket-board/core';
 import { sessionOf, TestBrowser } from './browser';
 import { doPush, planPush } from './push';
@@ -614,14 +615,14 @@ export class Runs {
       const r = await this.heavyShell(key, cmd, cwd!, ac, true);
       await audit(key, 'service', 'before-commit', { cmd, code: r.code });
       if (r.code) {
-        const out = r.out.trim().split('\n').slice(-12).join('\n').slice(-1200);
+        const failure = describeFailure(cmd, r.out);
         const f = FLOWS[key]!;
         await this.write(key, {
           ...f,
           need: {
             kind: 'problem',
-            ask: `${cmd.split('\n')[0]!.slice(0, 60)} failed.`,
-            detail: out,
+            ask: failure.ask,
+            detail: failure.detail,
             actions: [
               { id: 'startCommitPlan', label: 'Plan the commits again' },
               { id: 'openWorktree', label: 'Open worktree' }
