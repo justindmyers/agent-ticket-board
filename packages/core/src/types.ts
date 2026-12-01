@@ -171,7 +171,10 @@ export type Gate = {
 export type Commits = {
   plan: { title: string; files: string[] }[];
   done: { title: string; sha: string }[];
+  /** For the developer, on the board. */
   summary?: string;
+  /** For the reviewers: the first paragraph of the pull request description. */
+  prSummary?: string;
 };
 
 export type Pr = {

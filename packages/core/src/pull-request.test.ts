@@ -54,6 +54,34 @@ describe('parseTitle and prTitleProblem', () => {
 });
 
 describe('prTitle', () => {
+  const fix = [
+    { title: 'chore(claude): skip test folders' },
+    { title: `refactor(site-builder): extract recenter logic into useFrameSite hook (${KEY})` },
+    { title: `feat(site-builder): add alwaysFit option to navigateToPoint (${KEY})` },
+    { title: `fix(site-builder): restore map zoom and center on browser back (${KEY})` },
+    { title: `Merge remote-tracking branch 'origin/main'` }
+  ];
+  it('uses the ticket summary, with the scope of the area and the type that names the change', () => {
+    expect(prTitle(fix, KEY, "Browser back button doesn't restore map zoom.")).toBe(
+      `fix(site-builder): browser back button doesn't restore map zoom (${KEY})`
+    );
+  });
+  it('lowercases a first word that is an acronym and cuts a long summary at a word', () => {
+    expect(prTitle(fix, KEY, 'URL bar loses state')).toBe(
+      `fix(site-builder): url bar loses state (${KEY})`
+    );
+    const t = prTitle(fix, KEY, 'word '.repeat(30))!;
+    expect(prTitleProblem(t, KEY)).toBeNull();
+  });
+  it('adds the key to a commit title that has none, when it is the fallback', () => {
+    expect(prTitle([{ title: 'fix(map): restore zoom' }], KEY, '')).toBe(
+      `fix(map): restore zoom (${KEY})`
+    );
+  });
+  it('falls back to the commit when the summary is unusable', () => {
+    expect(prTitle(fix, KEY, '"quoted"')).toBe(fix[1]!.title);
+    expect(prTitle(fix, KEY, '')).toBe(fix[1]!.title);
+  });
   it('is the first commit of the area with most commits, never a summary', () => {
     expect(prTitle(COMMITS, KEY)).toBe(
       'feat(list): add sort controls to list management (PROJ-1234)'
@@ -80,7 +108,6 @@ describe('prBody', () => {
     key: KEY,
     jiraUrl: 'https://example.atlassian.net/browse/PROJ-1234',
     commits: COMMITS,
-    summary: 'Sort controls for the list, in two cards.',
     checks: [
       { text: 'The list shows the sort order', ok: true, data: 'real' },
       { text: 'The toggle saves', ok: false, data: 'fake' }
@@ -98,10 +125,20 @@ describe('prBody', () => {
       'Validation Steps'
     ]);
   });
-  it('describes the change from the summary and the commits, without the key on each line', () => {
-    expect(body).toContain('Sort controls for the list, in two cards.');
+  it('describes the change with the commits only: no planner note, no merge, no key on each line', () => {
+    expect(body).not.toContain('Sort controls for the list');
+    expect(
+      prBody(
+        TEMPLATE,
+        facts({ commits: [...COMMITS, { title: "Merge remote-tracking branch 'origin/main'" }] })
+      )
+    ).not.toContain('Merge');
     expect(body).toContain('- feat(list): add sort controls to list management\n');
     expect(body).not.toMatch(/^- feat.*\(PROJ-1234\)$/m);
+  });
+  it('starts the description with the text for the reviewers, then the commits', () => {
+    const b = prBody(TEMPLATE, facts({ intro: 'Lists can now be sorted by zone.' }));
+    expect(b).toMatch(/## Description\n\nLists can now be sorted by zone\.\n\n- feat\(form\)/);
   });
   it('ticks the type of change that the commits have, and only that', () => {
     expect(body).toContain('- [x] Feature');
@@ -138,7 +175,7 @@ describe('prBody', () => {
     expect(prBody(TEMPLATE, facts({ shots: [] }))).not.toContain('![');
   });
   it('uses a plain template when the repository has none', () => {
-    expect(prBody(null, facts())).toMatch(/^## Description\n\nSort controls for the list/);
+    expect(prBody(null, facts())).toMatch(/^## Description\n\n- feat\(form\)/);
     expect(prBody('   ', facts())).toContain('## Validation Steps');
   });
   it('leaves a heading that it does not know as it was', () => {

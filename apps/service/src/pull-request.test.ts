@@ -12,8 +12,20 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CONFIG, loadFlow, readTimeline, saveFlow, type Flow } from '@agent-ticket-board/core';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { doPr, planPr, refreshPr, type Gh } from './pull-request';
+
+// The title comes from the Jira summary. The tests give it here, so no test calls Jira.
+let summary: string | Error = 'Add update controls for the edge';
+vi.mock('@agent-ticket-board/core', async (orig) => ({
+  ...(await orig<typeof import('@agent-ticket-board/core')>()),
+  detail: async (key: string) => {
+    if (typeof summary !== 'string') {
+      throw summary;
+    }
+    return { key, summary };
+  }
+}));
 
 const git = (cwd: string, ...a: string[]) =>
   execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.com', ...a], {
@@ -128,12 +140,21 @@ function fakeGh(
 }
 
 describe('planPr', () => {
+  it('refuses to plan when Jira does not answer, so the title is never a guess', async () => {
+    const { key } = await ticket();
+    summary = new Error('acli: offline');
+    try {
+      await expect(planPr(key, undefined, fakeGh().gh)).rejects.toThrow(/Jira did not answer/);
+    } finally {
+      summary = 'Add update controls for the edge';
+    }
+  });
   it('builds the title from the commits, the body from the template, and the screenshots that exist', async () => {
     const { key } = await ticket();
     const { gh, calls } = fakeGh();
     const f = await planPr(key, undefined, gh, () => 'now');
     const p = f.prPlan!;
-    expect(p.title).toBe(`feat(edges): add update controls (${key})`);
+    expect(p.title).toBe(`feat(edges): add update controls for the edge (${key})`);
     expect(p.base).toBe('main');
     expect(p.head).toBe(`feature/${key}-edge`);
     expect(p.commits).toBe(2);
@@ -142,7 +163,7 @@ describe('planPr', () => {
       ['1-card-light.png', 'The card shows the version'],
       ['2-toggle.png', 'The toggle saves']
     ]);
-    expect(p.body).toContain('Update controls for the edge.');
+    expect(p.body).not.toContain('Update controls for the edge.');
     expect(p.body).toContain('- [x] Feature');
     expect(p.body).toContain('- [ ] Bug Fix');
     expect(p.body).toContain(
@@ -521,7 +542,7 @@ describe('doPr', () => {
     expect(create.args[create.args.indexOf('--base') + 1]).toBe('main');
     expect(create.args[create.args.indexOf('--head') + 1]).toBe(`feature/${key}-edge`);
     expect(create.args[create.args.indexOf('--title') + 1]).toBe(
-      `feat(edges): add update controls (${key})`
+      `feat(edges): add update controls for the edge (${key})`
     );
     expect(create.args[create.args.indexOf('--body-file') + 1]).toBe('body.md');
     expect(create.files).toEqual(['./1-card-light.png', './2-toggle.png']);

@@ -314,8 +314,7 @@ export const STAGE_SPECS: Record<StageId, StageSpec> = {
     tools: [...READ_ONLY_TOOLS, 'Bash'],
     allowed: COMMIT_PLAN_ALLOWED,
     schema: () => COMMIT_PLAN_SCHEMA,
-    apply: (f, output, key) =>
-      applyCommitPlan(f, parseCommitPlan(output), changedIn(f.worktree!), key),
+    apply: (f, output) => applyCommitPlan(f, parseCommitPlan(output), changedIn(f.worktree!)),
     counts: (f) => ({ commits: f.commits?.plan.length })
   }
 };

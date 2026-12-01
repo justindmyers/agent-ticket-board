@@ -34,7 +34,12 @@ const CommitPlanSchema = z.object({
       files: z.array(z.string()).describe('Every file of this commit, as in git status')
     })
   ),
-  summary: z.string().describe('One or two sentences for the developer')
+  summary: z.string().describe('One or two sentences for the developer'),
+  prSummary: z
+    .string()
+    .describe(
+      'Two or three sentences for the reviewers of the pull request: what the feature or the fix does for the user, and why. Facts of the change only. Do not mention the commits, the plan, the ticket, or anything you did or did not read'
+    )
 });
 
 export type CommitPlan = z.infer<typeof CommitPlanSchema>;
@@ -57,9 +62,12 @@ export function parseCommitPlan(output: unknown): CommitPlan {
 export const commitTypes = (): string[] =>
   CONFIG.repo.commitTypes.length ? CONFIG.repo.commitTypes : [...COMMIT_TYPES];
 
-/** `type(scope): description (KEY)`. The description starts lowercase, has no period and has 72 characters at most. */
-export const commitTitle = (c: { type: string; scope: string; description: string }, key: string) =>
-  `${c.type}(${c.scope}): ${c.description} (${key})`;
+/**
+ * `type(scope): description`. The description starts lowercase, has no period and has 72 characters at
+ * most. The ticket key is not on a commit: the pull request title has it, once.
+ */
+export const commitTitle = (c: { type: string; scope: string; description: string }) =>
+  `${c.type}(${c.scope}): ${c.description}`;
 
 /** The files of `git status --porcelain=v1 -z`. A rename gives its new path. */
 export function changedFiles(porcelainZ: string): string[] {
@@ -76,17 +84,17 @@ export function changedFiles(porcelainZ: string): string[] {
 }
 
 /** What is wrong with the plan, or null: titles, every changed file once, no other file. */
-export function planProblem(plan: CommitPlan, changed: string[], key: string): string | null {
+export function planProblem(plan: CommitPlan, changed: string[]): string | null {
   if (!plan.commits.length) {
     return changed.length ? `The plan has no commits, but ${changed.length} files changed.` : null;
   }
   for (const c of plan.commits) {
-    const title = commitTitle(c, key);
+    const title = commitTitle(c);
     if (!commitTypes().includes(c.type)) {
       return `The type ${c.type} is not accepted here. Use one of: ${commitTypes().join(', ')}.`;
     }
     // The repository's rule: a lowercase type and scope, and a description that starts with a lowercase
-    // letter, a digit, a backtick, @ or (. The rest keeps its case: the ticket key, a name like errorClassName.
+    // letter, a digit, a backtick, @ or (. The rest keeps its case: a name like errorClassName.
     if (
       c.type !== c.type.toLowerCase() ||
       !/^[a-z0-9-]+$/.test(c.scope) ||
@@ -94,9 +102,9 @@ export function planProblem(plan: CommitPlan, changed: string[], key: string): s
     ) {
       return `The type and the scope must be lowercase, and the description must start with a lowercase letter: ${title}`;
     }
-    // The repository's rule is for the description alone: the type, the scope and the key do not count.
+    // The repository's rule is for the description alone: the type and the scope do not count.
     if (c.description.length > DESCRIPTION_MAX) {
-      return `The description is ${c.description.length} characters. The limit is ${DESCRIPTION_MAX}, without the type, the scope and the key: ${title}`;
+      return `The description is ${c.description.length} characters. The limit is ${DESCRIPTION_MAX}, without the type and the scope: ${title}`;
     }
     if (c.description.trim().endsWith('.')) {
       return `The title must not end with a period: ${title}`;
@@ -141,8 +149,8 @@ export function commitPrompt(t: Ticket, f: Flow, changed: string[], commands: st
     '',
     '# Rules',
     '- One commit for each topic. A commit builds and tests on its own. Put a new helper before the code that uses it.',
-    '- The title is `type(scope): description (KEY)`: the type is one of the list, the scope is the area of the code,',
-    `  the key is ${t.key}. The type and the scope are lowercase. The description starts with a lowercase letter and keeps the case of code names such as errorClassName. No period. The description has ${DESCRIPTION_MAX} characters at most: the type, the scope and the key do not count. Never copy the Jira summary.`,
+    '- The title is `type(scope): description`: the type is one of the list, the scope is the area of the code.',
+    `  Do not put the ticket key in a commit: the pull request title has it. The type and the scope are lowercase. The description starts with a lowercase letter and keeps the case of code names such as errorClassName. No period. The description has ${DESCRIPTION_MAX} characters at most: the type and the scope do not count. Never copy the Jira summary.`,
     `- Types: ${commitTypes().join(', ')}.`,
     '- Give every changed file to exactly one commit. List the files as they are in the list above.',
     '- A test goes with the code that it tests. Docs for a feature go with the feature.',
@@ -152,7 +160,7 @@ export function commitPrompt(t: Ticket, f: Flow, changed: string[], commands: st
 }
 
 /** The record after the plan: the commits to make, and the developer's decision. */
-export function applyCommitPlan(f: Flow, plan: CommitPlan, changed: string[], key: string): Flow {
+export function applyCommitPlan(f: Flow, plan: CommitPlan, changed: string[]): Flow {
   const open = { id: 'openWorktree', label: 'Open worktree' };
   if (!plan.commits.length && !changed.length) {
     return {
@@ -165,14 +173,19 @@ export function applyCommitPlan(f: Flow, plan: CommitPlan, changed: string[], ke
       }
     };
   }
-  const problem = planProblem(plan, changed, key);
+  const problem = planProblem(plan, changed);
   if (problem) {
     throw new Error(problem);
   }
-  const commits = plan.commits.map((c) => ({ title: commitTitle(c, key), files: c.files }));
+  const commits = plan.commits.map((c) => ({ title: commitTitle(c), files: c.files }));
   return {
     ...f,
-    commits: { plan: commits, done: f.commits?.done ?? [], summary: plan.summary },
+    commits: {
+      plan: commits,
+      done: f.commits?.done ?? [],
+      summary: plan.summary,
+      prSummary: plan.prSummary
+    },
     need: {
       kind: 'decision',
       ask: `${commits.length} commit${commits.length === 1 ? '' : 's'} planned.`,

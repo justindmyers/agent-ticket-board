@@ -8,12 +8,13 @@ import type { Flow, PrPlan, Push } from './types';
 export const DEFAULT_TEMPLATE =
   '## Description\n\n## What type of change is this?\n\n- [ ] Feature\n- [ ] Bug Fix\n- [ ] Refactor\n\n## Jira Ticket(s)\n\n## Validation Steps\n';
 
-const TITLE = /^([a-z0-9-]+)\(([a-z0-9-]+)\): (.+) \(([A-Z][A-Z0-9]*-\d+)\)$/;
+// A commit has no key. The title of a pull request has one.
+const TITLE = /^([a-z0-9-]+)\(([a-z0-9-]+)\): (.+?)(?: \(([A-Z][A-Z0-9]*-\d+)\))?$/;
 
 /** The parts of `type(scope): description (KEY)`, or null. */
 export function parseTitle(title: string) {
   const m = TITLE.exec(title.trim());
-  return m ? { type: m[1]!, scope: m[2]!, description: m[3]!, key: m[4]! } : null;
+  return m ? { type: m[1]!, scope: m[2]!, description: m[3]!, key: m[4] ?? null } : null;
 }
 
 /** What is wrong with the title, or null. The rule is the one of the commits. */
@@ -37,15 +38,45 @@ export function prTitleProblem(title: string, key: string): string | null {
   return null;
 }
 
+/** The ticket summary as the description of a title: lowercase start, no period, at most the limit. */
+export function summaryDescription(summary: string): string | null {
+  let d = summary.replace(/\s+/g, ' ').trim().replace(/\.+$/, '');
+  if (!d) {
+    return null;
+  }
+  // The rule wants a lowercase start, so a first word such as `URL` becomes `url`.
+  d = d.replace(/^[A-Z][A-Za-z0-9]*/, (w) =>
+    /^[A-Z0-9]+$/.test(w) ? w.toLowerCase() : w[0]!.toLowerCase() + w.slice(1)
+  );
+  if (d.length > DESCRIPTION_MAX) {
+    const cut = d.slice(0, DESCRIPTION_MAX + 1);
+    const at = cut.lastIndexOf(' ');
+    d = (at > DESCRIPTION_MAX / 2 ? cut.slice(0, at) : d.slice(0, DESCRIPTION_MAX)).replace(
+      /[\s,;:-]+$/,
+      ''
+    );
+  }
+  return /^[a-z0-9`@(]/.test(d) ? d : null;
+}
+
+/** Which type names the whole change, when the commits of the area differ. */
+const TYPE_RANK = ['fix', 'feat'];
+
 /**
- * The title of the pull request, from the commits and never from the ticket summary. It is the first
- * commit of the area with the most commits. When the areas tie, the last area wins: the supporting
- * changes come first and the main change last.
+ * The title of the pull request: `type(scope): description (KEY)`. The scope is the area with the most
+ * commits. When the areas tie, the last area wins: the supporting changes come first and the main
+ * change last. The type is the one that names the change: `fix`, then `feat`, then the first commit's.
+ * The description is the ticket summary. Without a usable summary it is the description of the first
+ * commit of the area, which is often a supporting change, so pass the summary.
  */
-export function prTitle(commits: { title: string }[], key: string): string | null {
+export function prTitle(
+  commits: { title: string }[],
+  key: string,
+  summary?: string | null
+): string | null {
   const parsed = commits
     .map((c) => ({ title: c.title, t: parseTitle(c.title) }))
-    .filter((c) => c.t && c.t.key === key);
+    .filter((c) => c.t && (!c.t.key || c.t.key === key));
   if (!parsed.length) {
     return null;
   }
@@ -61,7 +92,16 @@ export function prTitle(commits: { title: string }[], key: string): string | nul
       best = g;
     }
   }
-  return best[0]!.title;
+  const description = summary ? summaryDescription(summary) : null;
+  if (!description) {
+    // No usable summary: the first commit of the area, with the key that a commit does not have.
+    const first = best[0]!;
+    return first.t!.key ? first.title : `${first.title} (${key})`;
+  }
+  const type =
+    TYPE_RANK.map((r) => best.find((c) => c.t!.type === r)?.t!.type).find(Boolean) ??
+    best[0]!.t!.type;
+  return `${type}(${best[0]!.t!.scope}): ${description} (${key})`;
 }
 
 /** Which box of the template each commit type ticks. */
@@ -76,7 +116,8 @@ export type BodyFacts = {
   key: string;
   jiraUrl: string | null;
   commits: { title: string }[];
-  summary?: string;
+  /** Two or three sentences on the feature or the fix, for the reviewers. */
+  intro?: string;
   /** Each requirement with its result. */
   checks: { text: string; ok: boolean; data?: 'real' | 'fake' | 'none' }[];
   /** A few screenshots, one for each view. They go under the list, not under each requirement. */
@@ -122,9 +163,17 @@ export function pickShots(
 
 const without = (title: string, key: string) => title.replace(new RegExp(`\\s*\\(${key}\\)$`), '');
 
+/**
+ * The description: a short text for the reviewers, then the commits. The text is `intro`, written for
+ * them by the commit plan. The developer's note of the plan is not used: it speaks to the developer
+ * ("I did not read ...") and is old once the commits change. Without an intro: the commits alone.
+ */
 function description(x: BodyFacts) {
-  const lines = x.commits.map((c) => `- ${without(c.title, x.key)}`);
-  return [x.summary?.trim(), lines.length ? lines.join('\n') : ''].filter(Boolean).join('\n\n');
+  const lines = x.commits
+    .filter((c) => !/^Merge /.test(c.title))
+    .map((c) => `- ${without(c.title, x.key)}`)
+    .join('\n');
+  return [x.intro?.trim(), lines].filter(Boolean).join('\n\n');
 }
 
 function types(x: BodyFacts, body: string) {

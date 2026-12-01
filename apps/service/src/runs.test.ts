@@ -6,6 +6,12 @@ import { join } from 'node:path';
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import { describe, expect, it, vi } from 'vitest';
 
+// The pull request title comes from the Jira summary: no test calls Jira.
+vi.mock('@agent-ticket-board/core', async (orig) => ({
+  ...(await orig<typeof import('@agent-ticket-board/core')>()),
+  detail: async (key: string) => ({ key, summary: 'Example' })
+}));
+
 vi.hoisted(() => {
   // A temporary home, set before core computes its paths: the tests never touch real records.
   // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -1169,7 +1175,7 @@ describe('The push and the pull request, as jobs', () => {
     const f = await loadFlow('PROJ-82');
     expect(f?.push?.pushedAt).toBeDefined();
     expect(git(origin, 'branch', '--list', 'feature/PROJ-82-x')).toContain('feature/PROJ-82-x');
-    expect(f?.prPlan?.title).toBe('feat(y): two (PROJ-82)');
+    expect(f?.prPlan?.title).toBe('feat(y): example (PROJ-82)');
     expect(f?.prPlan?.createdAt).toBeUndefined();
     expect(f?.need?.ask).toBe(
       'Ready to create a draft pull request from feature/PROJ-82-x into main.'
@@ -1225,9 +1231,9 @@ describe('The push and the pull request, as jobs', () => {
     await vi.waitFor(() => expect(g.calls.length).toBeGreaterThan(0), { timeout: 10_000 });
     expect((await loadFlow(key))?.prPlan?.update).toBeUndefined();
 
-    // The summary of the commits is in the body. The next job end shows the difference.
+    // The text for the reviewers is in the body. The next job end shows the difference.
     const f = (await loadFlow(key))!;
-    await saveFlow(key, { ...f, commits: { plan: [], done: [], summary: 'Another summary.' } });
+    await saveFlow(key, { ...f, commits: { plan: [], done: [], prSummary: 'Another summary.' } });
     await r.pr(key);
     await done(key);
     await vi.waitFor(async () => expect((await loadFlow(key))?.prPlan?.update).toBe(true), {
@@ -1262,7 +1268,7 @@ describe('The push and the pull request, as jobs', () => {
     expect(await r.checkPr(key)).toEqual({ checked: false, changed: false });
     // The body changes. The next look shows the update.
     const f = (await loadFlow(key))!;
-    await saveFlow(key, { ...f, commits: { plan: [], done: [], summary: 'Another summary.' } });
+    await saveFlow(key, { ...f, commits: { plan: [], done: [], prSummary: 'Another summary.' } });
     expect(await r.checkPr(key, 0)).toEqual({ checked: true, changed: true });
     expect((await loadFlow(key))?.prPlan?.update).toBe(true);
     expect(g.calls.every((c) => c[1] === 'list')).toBe(true);
@@ -1338,7 +1344,8 @@ describe('Runs.commitPlan and Runs.commit', () => {
       { type: 'feat', scope: 'edges', description: 'add a', files: ['a.ts'] },
       { type: 'test', scope: 'edges', description: 'cover a', files: ['a.test.ts'] }
     ],
-    summary: 'Two topics.'
+    summary: 'Two topics.',
+    prSummary: 'Adds a, with its test.'
   };
 
   it('plans with a read-only agent that cannot stage or commit, and shows the plan', async () => {
@@ -1357,8 +1364,8 @@ describe('Runs.commitPlan and Runs.commit', () => {
     expect(f?.run).toMatchObject({ task: 'commit-plan', state: 'done', stage: 'ship' });
     expect(f?.stage).toBe('ship');
     expect(f?.commits?.plan.map((c) => c.title)).toEqual([
-      'feat(edges): add a (PROJ-80)',
-      'test(edges): cover a (PROJ-80)'
+      'feat(edges): add a',
+      'test(edges): cover a'
     ]);
   });
 
@@ -1386,8 +1393,8 @@ describe('Runs.commitPlan and Runs.commit', () => {
       timeout: 8000
     });
     expect(git(wt, 'log', '--format=%s', '-3').trim().split('\n')).toEqual([
-      'test(edges): cover a (PROJ-82)',
-      'feat(edges): add a (PROJ-82)',
+      'test(edges): cover a',
+      'feat(edges): add a',
       'base'
     ]);
     expect(git(wt, 'status', '--porcelain')).toBe('');
@@ -1415,11 +1422,11 @@ describe('Runs.commitPlan and Runs.commit', () => {
     const f = await loadFlow('PROJ-83');
     expect(f?.need).toMatchObject({
       kind: 'problem',
-      ask: 'The commit failed: test(edges): cover a (PROJ-83)',
+      ask: 'The commit failed: test(edges): cover a',
       detail: expect.stringContaining('hook says no')
     });
-    expect(f?.commits?.done.map((c) => c.title)).toEqual(['feat(edges): add a (PROJ-83)']);
-    expect(git(wt, 'log', '--format=%s', '-1').trim()).toBe('feat(edges): add a (PROJ-83)');
+    expect(f?.commits?.done.map((c) => c.title)).toEqual(['feat(edges): add a']);
+    expect(git(wt, 'log', '--format=%s', '-1').trim()).toBe('feat(edges): add a');
   });
 });
 
@@ -1446,7 +1453,8 @@ describe('Runs.commitPlan and repo.beforeCommit', () => {
   });
   const plan = (files: string[]) => ({
     commits: [{ type: 'feat', scope: 'x', description: 'add a', files }],
-    summary: 'One.'
+    summary: 'One.',
+    prSummary: 'One change.'
   });
 
   it('runs the commands first: a generator that changes files puts them in the plan', async () => {

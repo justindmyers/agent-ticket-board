@@ -15,6 +15,7 @@ import {
   audit,
   CONFIG,
   dropPendingPr,
+  detail,
   noteStalePr,
   loadFlow,
   madePrFlow,
@@ -201,7 +202,16 @@ async function buildPlan(
   if (problem) {
     throw new Error(problem);
   }
-  const title = prTitle(x.commits, key);
+  // The title names the ticket, so it needs the summary. Without it the title would be the first
+  // commit of the area, which is often a supporting change.
+  const summary = await detail(key)
+    .then((t) => t.summary)
+    .catch((e: unknown) => {
+      throw new Error(
+        `The title needs the Jira summary of ${key}, and Jira did not answer: ${e instanceof Error ? e.message : String(e)}`
+      );
+    });
+  const title = prTitle(x.commits, key, summary);
   if (!title) {
     throw new Error(`No commit has a title of the form type(scope): description (${key}).`);
   }
@@ -214,7 +224,7 @@ async function buildPlan(
     key,
     jiraUrl: ticketUrl(key),
     commits: x.commits,
-    ...(f.commits?.summary ? { summary: f.commits.summary } : {}),
+    ...(f.commits?.prSummary ? { intro: f.commits.prSummary } : {}),
     checks,
     shots
   });
