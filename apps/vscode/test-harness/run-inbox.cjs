@@ -119,7 +119,8 @@ function page(theme, mode, key) {
             }
           : null,
       comments: d.comments,
-      jira: d.jira
+      jira: d.jira,
+      models: d.models
     };
   };
   const b = await chromium.launch({
@@ -326,6 +327,22 @@ function page(theme, mode, key) {
   await k.getByRole('option', { name: 'Done', exact: true }).click();
   await k.waitForTimeout(80);
   kb.afterMerge = await k.evaluate(() => window.__sent.find((m) => m.type === 'setAfterMerge'));
+  // The model of each stage for this ticket: one select per stage, and a choice sends it.
+  const models = k.locator('[aria-label="Agent models"]');
+  kb.modelRows = await models.locator('button[aria-haspopup]').count();
+  kb.modelLabels = await models.locator('button[aria-haspopup]').allTextContents();
+  await models.scrollIntoViewIfNeeded();
+  await models.screenshot({ path: path.join(OUT, 'ticket-models.png') });
+  await k.evaluate(() => (window.__sent.length = 0));
+  await models.getByRole('button', { name: /Development/ }).click();
+  await k.waitForSelector('[role=listbox]');
+  await axe(k, 'dark/models-open');
+  await k.getByRole('option', { name: 'Sonnet', exact: true }).click();
+  await k.waitForTimeout(80);
+  kb.model = await k.evaluate(() => window.__sent.find((m) => m.type === 'setModel'));
+  if (kb.modelRows !== 4 || kb.model?.stage !== 'development' || kb.model?.model !== 'sonnet') {
+    report.errors.push(`models: ${kb.modelRows} selects, sent ${JSON.stringify(kb.model)}`);
+  }
   // Disabled buttons get no hover.
   const chat = k.locator('button:has-text("Chat")');
   await chat.hover();

@@ -11,6 +11,7 @@ export * from './lanes';
 export * from './comments';
 export * from './moves';
 export * from './settings';
+export * from './models';
 export * from './after-merge';
 export * from './adf-md';
 export * from './detect';

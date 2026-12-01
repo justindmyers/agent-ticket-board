@@ -6,6 +6,7 @@ import type { Theme } from '../../shared/types/theme';
 import { ago } from '../../shared/utils/ago';
 import { accentOf } from '@agent-ticket-board/core/look';
 import { pointsText } from '../utils/ticket';
+import { AgentModelsSection } from './AgentModelsSection';
 import { JiraStatusSection } from './JiraStatusSection';
 import { RailItem } from './RailItem';
 import { RailList } from './RailList';
@@ -64,6 +65,7 @@ export function TicketRail({ d, theme }: Props) {
       )}
 
       <JiraStatusSection d={d} theme={theme} />
+      {d.models && <AgentModelsSection ticketKey={d.ticket.key} models={d.models} theme={theme} />}
       {runLine(f?.run) && <p className="m-0 px-1 text-[11px] text-muted">{runLine(f?.run)}</p>}
     </div>
   );

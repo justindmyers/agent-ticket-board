@@ -103,6 +103,7 @@ Build:
 ## M4: Workflow settings
 
 - [ ] Settings page for the workflow: the skill, model and checkpoint for each step.
+- [x] The model of each stage for one ticket: the Agent models section, or `atb model <KEY> <STAGE> opus|sonnet|default`.
 - [ ] Choose the default skills for each step. Review each skill first.
 - [ ] Pre-plan for tickets that are not started.
 - [ ] Drift check: find a ticket that changed after the developer approved the plan.

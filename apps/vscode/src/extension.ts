@@ -35,6 +35,8 @@ import {
   setAgentMayMove,
   setAfterMerge,
   jiraPanel,
+  modelPanel,
+  setStageModel,
   STATUS,
   ticketUrl,
   trackerInfo,
@@ -65,6 +67,7 @@ type Msg =
   | { type: 'move'; key: string; from?: string; to: string }
   | { type: 'setAgentMove'; key: string; allow: boolean }
   | { type: 'setAfterMerge'; key: string; to: string | null }
+  | { type: 'setModel'; key: string; stage: string; model: string | null }
   | { type: 'adopt'; key: string; stage: Stage }
   | { type: 'answer'; key: string; n: number; text: string; earlier?: boolean }
   | { type: 'ignoreLocal'; key: string }
@@ -263,7 +266,8 @@ async function sendTicket(key: string, cachedOnly = false) {
       adopt: adoptOffer(key),
       outside,
       comments: await listComments(key),
-      jira: await jiraPanel(key, PRS[key])
+      jira: await jiraPanel(key, PRS[key]),
+      models: await modelPanel(key)
     });
   };
   if (!cache) {
@@ -552,6 +556,13 @@ async function handle(m: Msg, ctx: vscode.ExtensionContext) {
         void vscode.window.showErrorMessage(errorText(e));
       }
       broadcast();
+      return sendTicket(m.key, true);
+    case 'setModel':
+      try {
+        await setStageModel(m.key, m.stage, m.model);
+      } catch (e) {
+        void vscode.window.showErrorMessage(errorText(e));
+      }
       return sendTicket(m.key, true);
     case 'setAfterMerge':
       await setAfterMerge(m.key, m.to);

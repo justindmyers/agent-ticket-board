@@ -22,6 +22,7 @@ import {
   loadFlow,
   readTimeline,
   saveFlow,
+  setStageModel,
   type Ticket
 } from '@agent-ticket-board/core';
 import { Processes } from './processes';
@@ -103,6 +104,23 @@ const idle = (r: Runs, timeout = 1000) =>
   vi.waitFor(() => expect(r.list()).toEqual([]), { timeout });
 
 describe('Runs.plan', () => {
+  it('uses the model that the developer chose for the stage of this ticket only', async () => {
+    await setStageModel('PROJ-31', 'planning', 'opus');
+    const { query, calls } = fakeQuery([init, success(plan)]);
+    const { r } = runs(query);
+    await r.plan('PROJ-31');
+    await idle(r);
+    expect(calls[0]!.options).toMatchObject({ model: 'opus' });
+    expect((await loadFlow('PROJ-31'))?.run).toMatchObject({ model: 'opus' });
+
+    await setStageModel('PROJ-31', 'planning', null);
+    const again = fakeQuery([init, success(plan)]);
+    const second = runs(again.query).r;
+    await second.plan('PROJ-31');
+    await idle(second);
+    expect(again.calls[0]!.options).toMatchObject({ model: 'sonnet' });
+  });
+
   it('runs a read-only, isolated session and writes the plan for approval', async () => {
     const { query, calls } = fakeQuery([init, success(plan)]);
     const { r, changed } = runs(query);

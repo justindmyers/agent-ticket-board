@@ -2,7 +2,12 @@ import { TICKETS_FILE } from './paths';
 import { readJson, writeJson } from './files';
 
 // Settings for each ticket, set by the developer in a client. Kept in memory for fast sync reads.
-export type TicketSettings = { agentMayMoveJira?: boolean; afterMerge?: string };
+export type TicketSettings = {
+  agentMayMoveJira?: boolean;
+  afterMerge?: string;
+  /** The model of a stage's runs for this ticket, when the developer chose one. */
+  models?: Partial<Record<'planning' | 'development' | 'testing' | 'code-review', string>>;
+};
 
 export const SETTINGS: Record<string, TicketSettings> = {};
 

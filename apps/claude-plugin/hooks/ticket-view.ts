@@ -8,6 +8,7 @@ import { ticketComments } from './ticket-comments';
 import { ticketConfirm } from './ticket-confirm';
 import { ticketHeader } from './ticket-header';
 import { ticketJira } from './ticket-jira';
+import { ticketModels } from './ticket-models';
 
 export function ticketView($: EngineInterface, ctx: Ctx, key: string) {
   const { Box, Button, Link } = ctx.els;
@@ -48,6 +49,7 @@ export function ticketView($: EngineInterface, ctx: Ctx, key: string) {
       rule(),
       ...collapsible(ticketJira($, ctx, d.ticket.key, d.jira)),
       rule(),
+      ...(d.models ? [...collapsible(ticketModels($, ctx, d.ticket.key, d.models)), rule()] : []),
       ...collapsible(ticketComments($, ctx, d)),
       ...(runLine(d.flow?.run) ? [dim(runLine(d.flow?.run)!)] : []),
       ...ticketAudit($, ctx, d.ticket.key)

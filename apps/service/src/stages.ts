@@ -45,7 +45,8 @@ import {
   type Flow,
   type Stage,
   type Ticket,
-  boardCommand
+  boardCommand,
+  STAGE_MODELS
 } from '@agent-ticket-board/core';
 import type { AppEnv } from './runs';
 
@@ -124,6 +125,7 @@ export type StageSpec = {
   stage: Stage;
   /** The part of a stage that is not its main run, like the commit plan of Code review. */
   task?: 'commit-plan' | 'review-fix';
+  /** The default model. The developer can choose another for one ticket (`modelFor`). */
   model: string;
   budgetUsd: number;
   /** The action that runs the stage again after a failure. */
@@ -149,7 +151,7 @@ export type StageSpec = {
 export const STAGE_SPECS: Record<StageId, StageSpec> = {
   planning: {
     stage: 'planning',
-    model: 'sonnet',
+    model: STAGE_MODELS.planning,
     budgetUsd: 2,
     retry: 'startPlanning',
     refuse: () => null,
@@ -170,7 +172,7 @@ export const STAGE_SPECS: Record<StageId, StageSpec> = {
   },
   development: {
     stage: 'development',
-    model: 'opus',
+    model: STAGE_MODELS.development,
     budgetUsd: 8,
     retry: 'startDevelopment',
     refuse: canDevelop,
@@ -194,7 +196,7 @@ export const STAGE_SPECS: Record<StageId, StageSpec> = {
   },
   testing: {
     stage: 'testing',
-    model: 'sonnet',
+    model: STAGE_MODELS.testing,
     budgetUsd: 3,
     retry: 'startTesting',
     refuse: canTest,
@@ -262,7 +264,7 @@ export const STAGE_SPECS: Record<StageId, StageSpec> = {
   },
   'code-review': {
     stage: 'code-review',
-    model: 'opus',
+    model: STAGE_MODELS['code-review'],
     budgetUsd: 8,
     retry: 'startCodeReview',
     refuse: canReview,
@@ -285,7 +287,7 @@ export const STAGE_SPECS: Record<StageId, StageSpec> = {
   'review-fix': {
     stage: 'code-review',
     task: 'review-fix',
-    model: 'opus',
+    model: STAGE_MODELS['review-fix'],
     budgetUsd: 4,
     retry: 'startReviewFix',
     refuse: canFixFindings,
@@ -303,7 +305,7 @@ export const STAGE_SPECS: Record<StageId, StageSpec> = {
   'commit-plan': {
     stage: 'ship',
     task: 'commit-plan',
-    model: 'sonnet',
+    model: STAGE_MODELS['commit-plan'],
     budgetUsd: 1,
     retry: 'startCommitPlan',
     refuse: canPlanCommits,

@@ -24,6 +24,8 @@ import {
   mdSections,
   moveTicket,
   jiraPanel,
+  modelPanel,
+  setStageModel,
   PRS,
   setAfterMerge,
   readCache,
@@ -70,6 +72,7 @@ const USAGE = `usage:
   atb move <KEY> <STATUS> [--approved]   a Jira move by the agent, or one that the developer approved
   atb agent-may-move <KEY> on|off        the developer's permission for one ticket
   atb after-merge <KEY> <STATUS>|default the status for this ticket after its merge
+  atb model <KEY> <STAGE> opus|sonnet|default   the model of a stage's runs for one ticket
   atb adopt <KEY> [--stage=<stage>]      take over the local work for a ticket (agent record only)
   atb ignore <KEY>                       hide the local branch for a ticket
   atb detect [--repo=<path>] [--only=tracker|repo]   proposed config values; writes nothing
@@ -140,6 +143,7 @@ async function ticket(key: string) {
     outside,
     comments: await listComments(key),
     jira: await jiraPanel(key, PRS[key]),
+    models: await modelPanel(key),
     sections,
     jiraUrl: ticketUrl(key)
   };
@@ -408,6 +412,9 @@ async function main() {
   if (cmd === 'after-merge' && key && args[1]) {
     const to = args.slice(1).join(' ');
     return out(await setAfterMerge(key, to === 'default' ? null : to));
+  }
+  if (cmd === 'model' && key && args[1] && args[2]) {
+    return out(await setStageModel(key, args[1], args[2] === 'default' ? null : args[2]));
   }
   if (cmd === 'agent-may-move' && key && /^(on|off)$/.test(args[1] ?? '')) {
     return out(await setAgentMayMove(key, args[1] === 'on'));

@@ -46,6 +46,7 @@ import {
   type Ticket,
   HOME,
   memorySection,
+  modelFor,
   projectMemory,
   standingWrites,
   boardCommand,
@@ -682,6 +683,8 @@ export class Runs {
     if (why) {
       throw new Error(`${key}: ${why}`);
     }
+    // The developer may have chosen another model for this ticket's stage.
+    const model = await modelFor(key, stage);
     const ac = new AbortController();
     this.active.set(key, ac);
     const id = `${this.now().replace(/[:.]/g, '-')}-${stage}`;
@@ -701,7 +704,7 @@ export class Runs {
         stage: spec.stage,
         ...(spec.task ? { task: spec.task } : {}),
         started: this.now(),
-        model: spec.model
+        model
       }
     });
     // A run that only reads saw the code as it is now. Edits after this are not in its result.
@@ -1075,7 +1078,7 @@ export class Runs {
     const retake = spec.stage === 'testing' && retakesShots(FLOWS[key] ?? null);
     return {
       cwd,
-      model: spec.model,
+      model: FLOWS[key]?.run?.model ?? spec.model,
       tools: retake ? RETAKE_TOOLS : spec.tools,
       // Testing allows the exact screenshot command that its prompt gives the agent.
       allowedTools: retake

@@ -149,6 +149,12 @@ export type Jira = {
   moves: { from?: string; to: string; by: string; ok: boolean }[];
 };
 
+/** The model of each stage's agent runs for one ticket: the stage default, or the developer's choice. */
+export type Models = {
+  options: string[];
+  stages: { id: string; label: string; default: string; chosen: string | null }[];
+};
+
 export type Detail = {
   ticket: Row & { priority?: string };
   flow: Flow | null;
@@ -162,5 +168,6 @@ export type Detail = {
   comments: { id: string; text: string; ran?: boolean }[];
   sections: { title: string | null; kind: string; md: string }[] | null;
   jira?: Jira;
+  models?: Models;
   jiraUrl: string | null;
 };

@@ -133,6 +133,12 @@ export type JiraInfo = {
   }[];
 };
 
+/** The model of each stage's agent runs for one ticket: the stage default, or the developer's choice. */
+export type ModelInfo = {
+  options: string[];
+  stages: { id: string; label: string; default: string; chosen: string | null }[];
+};
+
 export type Detail = {
   ticket: QueueTicket & {
     priority?: string;
@@ -150,6 +156,7 @@ export type Detail = {
   } | null;
   comments: { id: string; text: string; at: string; ran?: boolean }[];
   jira?: JiraInfo;
+  models?: ModelInfo;
   fresh: boolean;
 };
 
