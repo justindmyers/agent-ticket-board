@@ -49,8 +49,13 @@ const ticket: Ticket = {
 const result: PlanResult = {
   assumptions: [],
   requirements: [
-    { id: 'R1', text: 'A "Zones" sort option exists', check: 'Unit test for the sort' },
-    { id: 'R2', text: 'Descending by default', check: 'Click path: open the list, see the order' }
+    { id: 'R1', text: 'A "Zones" sort option exists', check: 'Unit test for the sort', data: '' },
+    {
+      id: 'R2',
+      text: 'Descending by default',
+      check: 'Click path: open the list, see the order',
+      data: ''
+    }
   ],
   questions: [],
   steps: [
@@ -157,8 +162,8 @@ describe('applyPlan', () => {
     ]);
     expect(f.need).toEqual({
       kind: 'decision',
-      ask: 'Answer 2 questions, then re-plan',
-      actions: [{ id: 'replan', label: 'Re-plan without answers' }]
+      ask: 'Answer 2 questions, or re-plan with the recommended answers',
+      actions: [{ id: 'replan', label: 'Re-plan with the recommended answers' }]
     });
   });
 
@@ -212,7 +217,11 @@ describe('answerQuestion', () => {
   it('records the answer and counts down in the need', () => {
     const g = answerQuestion(f, 0, 'y');
     expect(g.questions?.[0]?.a).toBe('y');
-    expect(g.need?.ask).toBe('Answer 1 more question, then re-plan');
+    expect(g.need).toEqual({
+      kind: 'decision',
+      ask: 'Answer 1 more question, or re-plan with the recommended answer',
+      actions: [{ id: 'replan', label: 'Re-plan with the recommended answer' }]
+    });
   });
 
   it('asks to re-plan with the answers when all are answered, and an empty answer clears one', () => {
@@ -236,7 +245,33 @@ describe('planPrompt with answers', () => {
     const p = planPrompt(ticket, [], [{ q: 'Which list?', a: 'Map list' }, { q: 'Mobile?' }]);
     expect(p).toContain('# Answers from the developer');
     expect(p).toContain('- Which list? Answer: Map list');
-    expect(p).not.toContain('Mobile?');
+    expect(p).not.toContain('Mobile? Answer');
+  });
+
+  it('keeps an open question in view: its recommended option, as a "Not answered" assumption', () => {
+    const p = planPrompt(
+      ticket,
+      [],
+      [
+        { q: 'Which list?', options: ['Map list', 'Table'], recommended: 0 },
+        { q: 'Sort order?', a: 'Newest first' }
+      ]
+    );
+    expect(p).toContain('# Questions the developer did not answer');
+    expect(p).toContain('- Which list? Recommended: Map list');
+    expect(p).toMatch(/starts with "Not answered:"/);
+    expect(p).toMatch(/- no questions\. Do not ask questions/);
+    expect(p).not.toMatch(/at most 3 questions/);
+  });
+
+  it('says when an open question has no recommended option', () => {
+    const p = planPrompt(ticket, [], [{ q: 'Mobile?', options: [] }]);
+    expect(p).toMatch(/- Mobile\? Recommended: none: choose the most reasonable option/);
+  });
+
+  it('makes a re-plan after questions final, also when none has an answer', () => {
+    expect(isFinalPlan({ stage: 'planning', questions: [{ q: 'Which list?' }] })).toBe(true);
+    expect(isFinalPlan({ stage: 'planning' })).toBe(false);
   });
 });
 
@@ -268,6 +303,13 @@ describe('planPrompt with earlier answers', () => {
 });
 
 describe('the question budget', () => {
+  it('describes a step as a code change in the answer shape too', () => {
+    const steps = PLAN_SCHEMA.properties.steps as unknown as {
+      items: { properties: { text: { description: string } } };
+    };
+    expect(steps.items.properties.text.description).toMatch(/Never a step that only runs checks/);
+  });
+
   it('limits the first plan to 3 questions, and asks for assumptions', () => {
     expect(PLAN_SCHEMA.properties.questions).toMatchObject({ maxItems: 3 });
     expect(PLAN_SCHEMA.required).toContain('assumptions');
@@ -313,7 +355,7 @@ describe('lookups in planning', () => {
 describe('steps and Testing', () => {
   it('keeps browser and manual checks out of the build steps', () => {
     expect(planPrompt(ticket, [])).toMatch(
-      /Do not make browser, device or manual checks\s+into steps/
+      /Do not make browser, device or\s+manual checks into steps/
     );
   });
 });

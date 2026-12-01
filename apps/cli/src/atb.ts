@@ -57,7 +57,7 @@ import {
   loadFlow,
   moveToTesting
 } from '@agent-ticket-board/core';
-import { parseSizes, serve, TestBrowser } from '@agent-ticket-board/service';
+import { parseSizes, serve, shotsLock, TestBrowser } from '@agent-ticket-board/service';
 
 const USAGE = `usage:
   atb sprint [--cached]                  sprint snapshot (cached: from ~/.agent-ticket-board/cache)
@@ -80,8 +80,9 @@ const USAGE = `usage:
   atb audit <KEY> --bundle               one archive of the ticket's audit log, tokens removed
   atb to-testing <KEY>                   move a finished build with a clean gate to Testing
   atb test <KEY>                         test the build in the live app and collect evidence
-  atb shots <KEY> <NAME> [--focus=<T>]   screenshots of the test browser's page, light and dark, each size;
-                                         --focus scrolls a heading text or CSS selector to the top first
+  atb shots <KEY> <NAME> [--focus=<T>] [--here]   screenshots of the test browser's page as it is, light and
+                                         dark, each size; --focus scrolls a heading text or CSS selector to the top
+                                         first; --here shoots only the current size, with no resize
   atb open-shot <KEY> <PATH>             open a screenshot from the ticket's evidence
   atb push-plan <KEY>                    preview the push: the branch, the commits and a dry run
   atb push <KEY>                         make the push that push-plan showed
@@ -204,15 +205,35 @@ async function main() {
     if (!f?.worktree) {
       throw new Error(`${key}: the ticket has no worktree.`);
     }
+    // One set at a time: a set that runs on in the background resizes the page under the next one.
+    const release = shotsLock(key);
+    if (!release) {
+      throw new Error(
+        `${key}: another screenshot set is running. Wait until it ends, then take this set again.`
+      );
+    }
+    process.on('exit', release);
     const browser = new TestBrowser(key, { cwd: f.worktree, env: process.env });
     const focus = option('focus') ?? null;
-    const { files, misses } = await browser.shots(
+    const { files, misses, problems, warnings } = await browser.shots(
       args[1],
       parseSizes(CONFIG.app.shotSizes),
       CONFIG.app.themeKey,
-      focus
+      focus,
+      flags.has('--here')
     );
+    release();
     process.stdout.write(`${files.join('\n')}\n`);
+    if (warnings.length) {
+      process.stdout.write(`${warnings.join('\n')}\n`);
+    }
+    if (problems.length) {
+      // A wrong size, a blank page or a page that moved is not evidence of anything.
+      process.stdout.write(
+        `These shots are not evidence yet:\n${problems.map((p) => `- ${p}`).join('\n')}\nFix the cause and take the set again.\n`
+      );
+      process.exitCode = 2;
+    }
     if (misses.length) {
       // The shots show the top of the page there, not the part that they are for.
       process.stdout.write(

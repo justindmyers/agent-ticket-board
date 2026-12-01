@@ -71,9 +71,10 @@ describe('a change re-plan', () => {
         {
           id: 'R1',
           text: 'A version field that takes x.y.z only',
-          check: 'Type 1.2 and see an error'
+          check: 'Type 1.2 and see an error',
+          data: ''
         },
-        { id: 'R2', text: 'A save button', check: 'Click save' }
+        { id: 'R2', text: 'A save button', check: 'Click save', data: '' }
       ],
       questions: [],
       assumptions: ['Strict means semantic versions only'],

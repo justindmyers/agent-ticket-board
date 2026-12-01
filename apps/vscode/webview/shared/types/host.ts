@@ -78,6 +78,7 @@ export type Flow = {
     id: string;
     text: string;
     check: string;
+    data?: string;
   }[];
   questions?: Question[];
   answered?: Answered[];

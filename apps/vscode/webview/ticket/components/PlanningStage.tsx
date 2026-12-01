@@ -84,6 +84,7 @@ export function PlanningStage({ d, act, theme }: Props) {
                   <>
                     <Dot color={PALETTE.blue.hex} />
                     {r.check}
+                    {r.data && <span className="block">Data: {r.data}</span>}
                   </>
                 }
               >

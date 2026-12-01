@@ -1,5 +1,13 @@
 import { execFile, execFileSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync
+} from 'node:fs';
 import { join } from 'node:path';
 import { HOME, writePattern, type Write } from '@agent-ticket-board/core';
 
@@ -215,6 +223,89 @@ export function parseSizes(list: string[]): [number, number][] {
     .map((m) => [Number(m[1]), Number(m[2])]);
 }
 
+/**
+ * A page script that counts the resources that the page has fetched, with a PerformanceObserver: the
+ * resource timing buffer stops at 250 entries, which a map passes in seconds. Ready state and count.
+ */
+export const NETWORK_SCRIPT = `(() => {
+  const w = window;
+  if (!w.__atbNet) {
+    w.__atbNet = { n: performance.getEntriesByType('resource').length };
+    new PerformanceObserver((l) => { w.__atbNet.n += l.getEntries().length; }).observe({ type: 'resource' });
+  }
+  return document.readyState + ',' + w.__atbNet.n;
+})()`;
+
+/**
+ * A page script that changes the colour scheme in place, with no reload: the saved value and its
+ * storage event (an app that follows another tab picks it up), then the class on <html>.
+ */
+export function schemeScript(scheme: 'light' | 'dark', themeKey: string | null) {
+  return `(() => {
+  const key = ${JSON.stringify(themeKey)};
+  if (key) {
+    const value = JSON.stringify('${scheme}');
+    localStorage.setItem(key, value);
+    window.dispatchEvent(new StorageEvent('storage', { key, newValue: value, storageArea: localStorage }));
+  }
+  const r = document.documentElement;
+  r.classList.remove('light', 'dark');
+  r.classList.add('${scheme}');
+  return r.className;
+})()`;
+}
+
+/**
+ * Takes the screenshot lock of a ticket: a file with the process id. A lock of a process that ended is
+ * taken over. Returns the release, or null while another live process holds it.
+ */
+export function shotsLock(key: string, pid = process.pid) {
+  const dir = shotsDir(key);
+  mkdirSync(dir, { recursive: true });
+  const file = join(dir, '.lock');
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      writeFileSync(file, String(pid), { flag: 'wx' });
+      let held = true;
+      return () => {
+        if (held) {
+          held = false;
+          rmSync(file, { force: true });
+        }
+      };
+    } catch {
+      const owner = Number(readFileSync(file, 'utf8').trim());
+      if (owner && isAlive(owner)) {
+        return null;
+      }
+      rmSync(file, { force: true });
+    }
+  }
+  return null;
+}
+
+function isAlive(pid: number) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The width and height of a PNG file, from its header, or null. */
+export function pngSize(file: string): [number, number] | null {
+  try {
+    const b = readFileSync(file);
+    if (b.length < 24 || b.toString('ascii', 12, 16) !== 'IHDR') {
+      return null;
+    }
+    return [b.readUInt32BE(16), b.readUInt32BE(20)];
+  } catch {
+    return null;
+  }
+}
+
 /** A loading or empty page compresses to almost nothing; a real page is 0.25 to 0.4 bytes per pixel. */
 export const tooBlank = (bytes: number, w: number, h: number) => bytes / (w * h) < 0.15;
 
@@ -234,6 +325,8 @@ export type BrowserOptions = {
   env: NodeJS.ProcessEnv;
   /** Headed for the developer's login; tests run headless. */
   headed?: boolean;
+  /** The wait between page checks. Tests make it instant. */
+  pause?: (ms: number) => Promise<void>;
 };
 
 export class TestBrowser {
@@ -246,11 +339,24 @@ export class TestBrowser {
     return sessionOf(this.key);
   }
 
+  /**
+   * The playwright-cli command: the worktree's own binary when it has one. `pnpm exec` costs about a
+   * second for each call, and a screenshot set makes about a hundred calls.
+   */
+  private cli(args: string[]): [string, string[]] {
+    const bin = join(this.o.cwd, 'node_modules', '.bin', 'playwright-cli');
+    return existsSync(bin) ? [bin, args] : ['pnpm', ['exec', 'playwright-cli', ...args]];
+  }
+
+  private pause(ms: number) {
+    return (this.o.pause ?? sleep)(ms);
+  }
+
   /** One playwright-cli command in the ticket's session. Resolves with its output, never rejects. */
   pw(args: string[], timeoutMs = 60_000) {
     return new Promise<{ code: number; out: string }>((resolve) =>
       execFile(
-        ...nativeCommand('pnpm', ['exec', 'playwright-cli', `-s=${this.session}`, ...args]),
+        ...nativeCommand(...this.cli([`-s=${this.session}`, ...args])),
         { cwd: this.o.cwd, env: this.o.env, timeout: timeoutMs, maxBuffer: 8 * 1024 * 1024 },
         (e, out, err) =>
           resolve({
@@ -357,52 +463,87 @@ export class TestBrowser {
   }
 
   /**
-   * The screenshot set of the current page: each colour scheme at each size. With `themeKey`, the
-   * app reads its scheme from that localStorage key at load, so each scheme sets it and reloads.
-   * A shot that looks blank is taken again. Returns the file paths.
+   * The screenshot set of the page as it is: each colour scheme at each size. It never reloads or
+   * navigates: the shots must show the state that the agent's steps made (a selection, a map camera,
+   * a page reached with Back). The scheme changes in place, through the media emulation, the
+   * `themeKey` value with its storage event, and the class on <html>. Each shot waits for the network
+   * to go quiet, is checked for its size, and is taken again when it looks blank.
+   * With `here`, it shoots only the current size and does not resize: for state that the app computes
+   * once, at the size of the moment (a map fit), the agent resizes first and does the steps at that size.
+   * `problems` lists what makes a set wrong as evidence; the CLI exits with 2 when there are any.
    */
   async shots(
     name: string,
     sizes: [number, number][],
     themeKey: string | null,
-    focus: string | null = null
+    focus: string | null = null,
+    here = false
   ) {
     const misses: string[] = [];
-    const before = restoreSize((await this.pw(['eval', '[outerWidth, outerHeight].join()'])).out);
+    const problems: string[] = [];
+    const warnings: string[] = [];
+    const href = async () => evalResult((await this.pw(['eval', 'location.href'])).out);
+    const startHref = await href();
+    const before = here
+      ? null
+      : restoreSize((await this.pw(['eval', '[outerWidth, outerHeight].join()'])).out);
+    const plan = here ? [await this.viewport()].filter((s): s is [number, number] => !!s) : sizes;
+    if (!plan.length) {
+      problems.push('The size of the page could not be read.');
+    }
+    for (const [w, h] of here ? plan : []) {
+      if (!sizes.some(([sw, sh]) => sw === w && sh === h)) {
+        problems.push(
+          `The page is ${w}x${h}, which is not a size of the set (${sizes.map((s) => s.join('x')).join(', ')}). Resize to one of them, do the steps again, then take the set.`
+        );
+      }
+    }
     const out = shotsDir(this.key);
     mkdirSync(out, { recursive: true });
     const files: string[] = [];
     const safe = name.replace(/[^\w.-]+/g, '-');
-    for (const scheme of ['light', 'dark']) {
+    for (const scheme of ['light', 'dark'] as const) {
       await this.pw(['set-color-scheme', scheme]);
-      const setClass = `(() => { const r = document.documentElement; r.classList.remove('light', 'dark'); r.classList.add('${scheme}'); return r.className; })()`;
-      if (themeKey) {
-        await this.pw([
-          'eval',
-          `(() => { localStorage.setItem(${JSON.stringify(themeKey)}, JSON.stringify('${scheme}')); return 1; })()`
-        ]);
-        await this.reloadAndSettle();
-      }
-      await this.pw(['eval', setClass]);
-      await sleep(1000);
-      for (const [w, h] of sizes) {
-        await this.pw(['resize', String(w), String(h)]);
-        await sleep(1000);
+      await this.pw(['eval', schemeScript(scheme, themeKey)]);
+      for (const [w, h] of plan) {
+        if (!here && !(await this.resizeTo(w, h))) {
+          problems.push(`${scheme} ${w}x${h}: the page did not take that size.`);
+        }
+        await this.settle();
         if (focus) {
           // The layout changes with the size: scroll to the part of the page again for each one.
           const r = await this.pw(['eval', focusScript(focus)]);
           if (evalResult(r.out).startsWith('not found')) {
             misses.push(`${w}x${h}`);
           }
-          await sleep(500);
+          await this.pause(500);
         }
         const file = join(out, `${safe}-${scheme}-${w}x${h}.png`);
+        let size: [number, number] | null = null;
+        let blank = true;
         for (let attempt = 0; attempt < 4; attempt++) {
           await this.pw(['screenshot', `--filename=${file}`]);
-          if (!tooBlank(fileSize(file), w, h)) {
+          size = pngSize(file);
+          blank = tooBlank(fileSize(file), w, h);
+          const rightSize = size?.[0] === w && size[1] === h;
+          // A small file gets one more try (a tile may still have been loading); a pale map stays small.
+          if (rightSize && (!blank || attempt >= 1)) {
             break;
           }
-          await sleep(5000);
+          if (!here && size && (size[0] !== w || size[1] !== h)) {
+            await this.resizeTo(w, h);
+          }
+          await this.settle();
+        }
+        if (!size || size[0] !== w || size[1] !== h) {
+          problems.push(
+            `${file}: the shot is ${size ? size.join('x') : 'missing'}, not ${w}x${h}.`
+          );
+        } else if (blank) {
+          // A pale map compresses as well as an empty page: the agent looks at it and decides.
+          warnings.push(
+            `${file}: the file is small for its size. View it: it can be blank or still loading.`
+          );
         }
         files.push(file);
       }
@@ -412,27 +553,49 @@ export class TestBrowser {
     if (before) {
       await this.pw(before);
     }
-    return { files, misses };
+    const endHref = await href();
+    if (startHref && endHref && startHref !== endHref) {
+      problems.push(`The page moved from ${startHref} to ${endHref} while the shots were taken.`);
+    }
+    return { files, misses, problems, warnings };
   }
 
-  /** Reloads and waits for a new page with real content: a shot during a reload is blank. */
-  private async reloadAndSettle() {
-    const origin = async () =>
-      (await this.pw(['eval', 'performance.timeOrigin'])).out.match(/\d{10,}(\.\d+)?/)?.[0];
-    const before = await origin();
-    await this.pw(['reload']);
-    for (let i = 0; i < 15 && (await origin()) === before; i++) {
-      await sleep(1000);
+  /** The size of the viewport, or null. */
+  private async viewport(): Promise<[number, number] | null> {
+    const m = /^(\d+),(\d+)$/.exec(
+      evalResult((await this.pw(['eval', '[innerWidth, innerHeight].join()'])).out)
+    );
+    return m ? [Number(m[1]), Number(m[2])] : null;
+  }
+
+  /** Resizes the viewport and checks it. A resize can be lost while the window is busy: try again. */
+  private async resizeTo(w: number, h: number) {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      await this.pw(['resize', String(w), String(h)]);
+      await this.pause(500);
+      const v = await this.viewport();
+      if (v?.[0] === w && v[1] === h) {
+        return true;
+      }
+      await this.pause(1000);
     }
-    let steady = 0;
-    for (let i = 0; i < 25 && steady < 2; i++) {
-      const n = Number(
-        (await this.pw(['eval', 'document.body.innerText.length'])).out.match(/\d+/)?.[0] ?? 0
-      );
-      steady = n > 200 ? steady + 1 : 0;
-      await sleep(1000);
+    return false;
+  }
+
+  /**
+   * Waits until the page has fetched nothing new for two seconds (map tiles, images, API answers),
+   * at most 10 seconds. A text check is not enough: a map has its panel text long before its tiles.
+   */
+  private async settle() {
+    let last = '';
+    let quiet = 0;
+    for (let i = 0; i < 10 && quiet < 2; i++) {
+      await this.pause(1000);
+      const now = evalResult((await this.pw(['eval', NETWORK_SCRIPT])).out);
+      quiet = now && now === last ? quiet + 1 : 0;
+      last = now;
     }
-    await sleep(3000);
+    await this.pause(500);
   }
 
   /** Closes the browser and deletes its profile. */

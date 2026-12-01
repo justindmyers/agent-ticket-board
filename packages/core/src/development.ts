@@ -63,9 +63,22 @@ export function canDevelop(f: Flow | null): string | null {
   return null;
 }
 
-/** The requirements that Testing found failing: the build fixes their cause, also in steps marked done. */
+/**
+ * A failure that is a gap in the evidence, not in the code: the tester saw it work, but did not cover all
+ * of the check. Older records have no flag: their reason starts with "Not checked:".
+ */
+const evidenceGap = (e: { gap?: boolean; found?: string }) =>
+  !!e.gap || /^Not checked:/.test(e.found ?? '');
+
+/**
+ * The requirements that Testing found failing: the build fixes their cause, also in steps marked done.
+ * Gaps in the evidence are left out: the code is not the cause, and Testing checks them again.
+ */
 export function failedRequirementsSection(f: Flow) {
-  const failed = (f.requirements ?? []).filter((r) => f.evidence?.[r.id] && !f.evidence[r.id]!.ok);
+  const failed = (f.requirements ?? []).filter((r) => {
+    const e = f.evidence?.[r.id];
+    return !!e && !e.ok && !evidenceGap(e);
+  });
   return failed.length
     ? [
         '',

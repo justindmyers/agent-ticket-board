@@ -60,7 +60,8 @@ export function stagePlanning($: EngineInterface, ctx: Ctx, d: Detail) {
           flexDirection: 'column',
           children: [
             Text({ wrap: 'wrap', children: [r.id + '  ' + r.text] }),
-            dim('    ' + r.check)
+            dim('    ' + r.check),
+            ...(r.data ? [dim('    Data: ' + r.data)] : [])
           ]
         })
       )

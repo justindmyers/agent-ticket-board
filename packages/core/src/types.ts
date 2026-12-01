@@ -29,6 +29,8 @@ export type Req = {
   id: string;
   text: string;
   check: string;
+  /** What the record of the click path must have to show the requirement. */
+  data?: string;
 };
 
 /** A planning question. `recommended` is the index of the option that the agent recommends. */
@@ -49,6 +51,13 @@ export type Evidence = {
   test?: string;
   shots?: string[];
   seen?: string;
+  /** The record that the evidence used, and why it has the data that the requirement needs. */
+  record?: string;
+  /**
+   * The tester found it working, but parts of the check (or the record) were not covered: a gap in the
+   * evidence, not a fault in the code. The build does not get it; Testing checks it again.
+   */
+  gap?: boolean;
   /**
    * Where the evidence came from. real: data of the real backend. fake: any faked API answer
    * (mock.js) took part. none: a test alone proves it, with no app data.

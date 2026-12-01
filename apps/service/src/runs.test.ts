@@ -48,7 +48,7 @@ const ticket = (key: string): Ticket => ({
 
 const plan = {
   assumptions: [],
-  requirements: [{ id: 'R1', text: 'Works', check: 'A test' }],
+  requirements: [{ id: 'R1', text: 'Works', check: 'A test', data: '' }],
   questions: [],
   steps: [{ text: 'Do it', covers: ['R1'] }],
   writes: []
@@ -262,7 +262,7 @@ describe('Runs and the project memory', () => {
     );
     await saveFlow('PROJ-61', { stage: 'planning' });
     const plan = {
-      requirements: [{ id: 'R1', text: 'x', check: 'y' }],
+      requirements: [{ id: 'R1', text: 'x', check: 'y', data: '' }],
       questions: [],
       assumptions: [],
       steps: [{ text: 'a', covers: ['R1'] }],
@@ -312,11 +312,11 @@ describe('Runs.plan in a worktree', () => {
       stage: 'planning',
       worktree: wt,
       changes: [{ text: 'Stricter', at: 'now' }],
-      requirements: [{ id: 'R1', text: 'x', check: 'y' }],
+      requirements: [{ id: 'R1', text: 'x', check: 'y', data: '' }],
       steps: [{ n: 1, text: 'Built', covers: ['R1'], state: 'done' }]
     });
     const plan = {
-      requirements: [{ id: 'R1', text: 'x', check: 'y' }],
+      requirements: [{ id: 'R1', text: 'x', check: 'y', data: '' }],
       assumptions: [],
       steps: [{ text: 'New', covers: ['R1'] }],
       writes: []
@@ -333,7 +333,7 @@ describe('Runs.plan in a worktree', () => {
 describe('Runs.develop', () => {
   const approved = {
     stage: 'planning' as const,
-    requirements: [{ id: 'R1', text: 'Works', check: 'A test' }],
+    requirements: [{ id: 'R1', text: 'Works', check: 'A test', data: '' }],
     questions: [],
     steps: [
       { n: 1, text: 'Do it', covers: ['R1'], state: 'todo' as const },
@@ -451,6 +451,8 @@ describe('Runs.test', () => {
         test: '',
         shots: ['/shots/R1-light.png'],
         seen: 'The list works.',
+        record: 'Record 1: it has the data.',
+        unchecked: [],
         data: 'real',
         expected: '',
         found: '',
@@ -511,7 +513,7 @@ describe('Runs.test', () => {
     return { dir };
   }
 
-  const req = [{ id: 'R1', text: 'Works', check: 'Click path' }];
+  const req = [{ id: 'R1', text: 'Works', check: 'Click path', data: '' }];
 
   it('starts the app on a free build port, opens the browser, tests, then stops the app', async () => {
     const { dir } = setup();
@@ -851,7 +853,7 @@ describe('Runs.review', () => {
     stage: 'testing' as const,
     worktree: wt,
     approved: '2026-01-01T00:00:00Z',
-    requirements: [{ id: 'R1', text: 'Works', check: 'A test' }]
+    requirements: [{ id: 'R1', text: 'Works', check: 'A test', data: '' }]
   });
   const reviewed = {
     findings: [
@@ -1565,7 +1567,7 @@ describe('a clean review leads to the checks', () => {
     stage: 'testing' as const,
     worktree: wt,
     approved: 'now',
-    requirements: [{ id: 'R1', text: 'Works', check: 'A test' }]
+    requirements: [{ id: 'R1', text: 'Works', check: 'A test', data: '' }]
   });
 
   it('runs the board checks by itself, and offers the commits when they pass', async () => {
@@ -1630,7 +1632,7 @@ describe('Runs.startOver', () => {
     stage: 'code-review' as const,
     worktree: wt,
     branch: 'feature/PROJ-5-x',
-    requirements: [{ id: 'R1', text: 'Works', check: 'A test' }],
+    requirements: [{ id: 'R1', text: 'Works', check: 'A test', data: '' }],
     steps: [{ n: 1, text: 'Do it', covers: ['R1'], state: 'done' as const }],
     codeReview: {
       at: 'n',
@@ -1724,7 +1726,7 @@ describe('a build goes through the board checks before Testing', () => {
   };
   const approved = {
     stage: 'planning' as const,
-    requirements: [{ id: 'R1', text: 'Works', check: 'A test' }],
+    requirements: [{ id: 'R1', text: 'Works', check: 'A test', data: '' }],
     questions: [],
     steps: [{ n: 1, text: 'Do it', covers: ['R1'], state: 'todo' as const }]
   };
@@ -1905,7 +1907,7 @@ describe('approving the tested change', () => {
   const tested = {
     stage: 'testing' as const,
     worktree: '/wt',
-    requirements: [{ id: 'R1', text: 'x', check: 'y' }],
+    requirements: [{ id: 'R1', text: 'x', check: 'y', data: '' }],
     writes: [{ method: 'PUT', path: '/api/e/:id', why: 'R1' }],
     evidence: { R1: { ok: true, data: 'fake' as const } },
     writeRuns: [{ method: 'PUT', path: '/api/e/:id', made: false, result: 'No real edge.' }],

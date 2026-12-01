@@ -45,6 +45,31 @@ describe('planning rules', () => {
     expect(p).toContain('gh pr list --search PROJ-9 --state all');
     expect(p).toMatch(/its layout and interactions are the spec/);
   });
+  it('keeps the data states for data, and one case per branch for behaviour', () => {
+    expect(p).toMatch(/shows a list, table, chart or count of records/);
+    expect(p).toMatch(/one case for each branch of the changed code, not a matrix/);
+  });
+  it('plans the smallest change, with no step that only runs checks', () => {
+    expect(p).toMatch(/Plan the smallest change that does what the ticket asks/);
+    expect(p).toMatch(/Each step is a code change, with\s+the test that proves it/);
+    expect(p).toMatch(/No step only runs tests, type checks or lint/);
+    // The old line that invited check steps contradicted the rule: the planner followed it.
+    expect(p).not.toMatch(/commands such as tests, type checks and lint/);
+  });
+  it('puts the rules of the skills into the steps, so the build does not read them again', () => {
+    expect(p).toMatch(/In each step, name the rules\s+of those skills that apply to it/);
+  });
+  it('does not let a requirement name a guessed text or panel state', () => {
+    expect(p).toMatch(/Name a text, a label or a panel state only when the ticket/);
+  });
+  it('makes a navigation check include that the page agrees with the URL', () => {
+    expect(p).toMatch(/the page agrees with\s+the URL after each step/);
+  });
+  it('names the data that the record of a click path must have', () => {
+    expect(p).toMatch(
+      /write in `data` the organization \(from the test data notes\) and what the record must have/
+    );
+  });
   it('makes a bug plan reproduce the reported symptom, and only a bug plan', () => {
     expect(planPrompt(bug as never, [])).toMatch(/R1 states the reported symptom/);
     expect(p).not.toMatch(/R1 states the reported symptom/);

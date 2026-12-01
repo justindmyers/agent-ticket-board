@@ -30,7 +30,7 @@ import { handback, writeHandoff } from './handoff';
 import { Runs } from './runs';
 import { createApi } from './server';
 
-export { parseSizes, TestBrowser } from './browser';
+export { parseSizes, shotsLock, TestBrowser } from './browser';
 
 export const log = (line: string) => {
   mkdirSync(dirname(SERVICE_LOG), { recursive: true });

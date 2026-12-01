@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { applyPlan, parsePlan, PLAN_SCHEMA, planPrompt } from './planning';
-import { testPrompt } from './testing';
-import { writePattern } from './writes';
+import { sessionWriteLines, testPrompt } from './testing';
+import { standingWrites, writePattern } from './writes';
 
 const t = {
   key: 'PROJ-9',
@@ -15,7 +15,7 @@ const t = {
   description: ''
 };
 const plan = {
-  requirements: [{ id: 'R1', text: 'x', check: 'y' }],
+  requirements: [{ id: 'R1', text: 'x', check: 'y', data: '' }],
   questions: [],
   assumptions: [],
   steps: [{ text: 'a', covers: ['R1'] }],
@@ -61,5 +61,39 @@ describe('writes to the backend', () => {
     expect(re.test('/api/edges/e1/upgrade-request')).toBe(false);
     expect(re.test('/api/edges/e1/update-settings/more')).toBe(false);
     expect(new RegExp(writePattern('/api/sites/{siteId}')).test('/api/sites/42')).toBe(true);
+  });
+});
+
+describe('session writes', () => {
+  it('reads the method and path of each line, and leaves out the rest', () => {
+    expect(
+      standingWrites([
+        'PUT /admin/companies/:org/users/:user',
+        'get /x',
+        'switch org',
+        ' patch /a/b '
+      ])
+    ).toEqual([
+      {
+        method: 'PUT',
+        path: '/admin/companies/:org/users/:user',
+        why: 'Allowed in every test run'
+      },
+      { method: 'PATCH', path: '/a/b', why: 'Allowed in every test run' }
+    ]);
+  });
+  it('match the switch through a proxy prefix, for any organization and user', () => {
+    const [s] = standingWrites(['PUT /admin/companies/:org/users/:user']);
+    expect(new RegExp(writePattern(s!.path)).test('/app-api/admin/companies/94/users/12')).toBe(
+      true
+    );
+    expect(new RegExp(writePattern(s!.path)).test('/app-api/admin/companies/94')).toBe(false);
+  });
+  it('tell the tester that they are allowed and are not reported', () => {
+    const lines = sessionWriteLines(['PUT /admin/companies/:org/users/:user']).join('\n');
+    expect(lines).toMatch(/allowed in every test run/);
+    expect(lines).toMatch(/Do not report them in `writes`/);
+    expect(lines).toContain('- PUT /admin/companies/:org/users/:user');
+    expect(sessionWriteLines([])).toEqual([]);
   });
 });

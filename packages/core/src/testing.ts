@@ -4,6 +4,9 @@ import { z } from 'zod';
 import { loadFlow, saveFlow } from './agents';
 import { audit } from './audit';
 import { runActive } from './look';
+import { testDataSection } from './planning';
+import { CONFIG } from './config';
+import { standingWrites } from './writes';
 import type { WriteRun, Evidence, Flow, Need, Ticket } from './types';
 
 // The Testing stage: the agent checks each requirement in the live app or with its test, views its own
@@ -21,6 +24,31 @@ const TestSchema = z.object({
       seen: z
         .string()
         .describe('What the screenshots show, compared with the requirement; empty without shots'),
+      record: z
+        .string()
+        .describe(
+          'The organization and the record that the evidence used (names and ids), and what you saw in the app that shows it has the data that the requirement needs. Empty when a test alone proves it'
+        ),
+      unchecked: z
+        .array(
+          z.object({
+            part: z
+              .string()
+              .describe('The part of the check: a step, a size, a data state, Forward'),
+            why: z
+              .enum(['covered', 'not-done', 'requirement-unclear'])
+              .describe(
+                'covered: a passing test covers it (name the test in `by`), so it counts as checked. not-done: neither the browser nor a test covered it. requirement-unclear: the requirement asks for something that the ticket does not, and the app does what the ticket asks (say what the app does in `by`)'
+              ),
+            by: z
+              .string()
+              .describe('The passing test, or what the app does instead. Empty for not-done')
+          })
+        )
+        .describe(
+          'Each part of the check that you did not see in the browser, with why. Empty when you saw all of it'
+        ),
+
       data: z
         .enum(['real', 'fake', 'none'])
         .describe(
@@ -129,7 +157,11 @@ export function retakePrompt(
     '',
     '# Screenshot sets to take again',
     'Use the same names. Show the same part of the page as before.',
-    ...sets.map(({ r, names }) => `- ${r.id}: ${r.text}. Sets: ${names.join(', ')}`),
+    ...sets.map(
+      ({ r, names }) =>
+        `- ${r.id}: ${r.text}.${r.data ? ` Data: ${r.data}.` : ''} Sets: ${names.join(', ')}`
+    ),
+    ...testDataSection(),
     '',
     '# How to take them',
     `- The app of this worktree runs at ${env.url}. A browser is open and logged in.`,
@@ -137,6 +169,7 @@ export function retakePrompt(
     `- Take a set with \`${env.shots} <name>\`. It takes light and dark at desktop, wide and phone size, and prints the paths.`,
     '  Add --focus="<heading text or CSS selector>" for the part of the page that the requirement is about.',
     '  The shots show the viewport, not the whole page: without --focus a phone shot shows only the top.',
+    ...shotRules(env),
     '- View every screenshot with Read. When a size does not show that part of the page, take the set again with a better target.',
     '  Try at most 3 times for each set.',
     '- A 502 or a connection error from the app usually means the network or the dev backend blinked.',
@@ -176,17 +209,71 @@ export function applyRetake(
   return { ...f, evidence };
 }
 
+/**
+ * How a screenshot proves something: the set shows the page as the steps left it, and the state that the
+ * requirement names must be on screen. A resize after the steps does not run the app's sizing again.
+ */
+/** The session writes of the config: the tester may make them, and does not report them. */
+function sessionWriteLines(lines: string[] = CONFIG.app.sessionWrites) {
+  const w = standingWrites(lines);
+  return w.length
+    ? [
+        'These writes change the session, not the data, and are allowed in every test run (for example switching',
+        'the organization in the app). Use them as the app does. Do not report them in `writes`:',
+        ...w.map((x) => `- ${x.method} ${x.path}`)
+      ]
+    : [];
+}
+
+const RECORD_RULES = [
+  '- The page must agree with its URL. After every navigation (a click that changes the URL, Back, Forward, a',
+  '  reload), compare what the screen shows as selected, open or highlighted (in lists, trees, panels, popovers',
+  '  and on the map) with what the URL names. Something that the URL does not name and that still shows as',
+  '  selected or open is a failure, also when the rest of the requirement works. Write the URL in `seen`.',
+  '- Screenshots that you take yourself (playwright-cli screenshot) are for you to look at. The board cannot attach',
+  '  them and they are not evidence: every requirement with a click path needs at least one set from the shots command.',
+  '- Choose the organization and the record of each click path from the Data of its requirement and the test data',
+  '  notes. The browser opens on the organization and the page that the last run used: do not test there unless it',
+  '  fits. Switch the organization in the app when a note names another one. Before you collect evidence,',
+  '  check in the app that the record has that data (for example that the facility has a location on the map).',
+  '  A record without it cannot show the change. Try another one. When the account has none, fake the data in',
+  '  .playwright-cli/mock.js (data fake), or set ok to false and say in `found` what data is missing.',
+  '  Write the organization, the record and what you checked in `record`.'
+];
+
+function shotRules(env: TestEnv) {
+  const sizes = env.sizes?.length ? env.sizes.join(', ') : 'each size of the set';
+  return [
+    '  `shots` does not reload or navigate: it shows the page as your steps left it. Do the steps first, then',
+    '  take the set. It exits with 2 and says why when a shot has the wrong size or the page moved. A small file',
+    '  is only a warning: view the shot, a pale map is fine.',
+    '  A set can take a few minutes: run it in the foreground with the Bash timeout at 600000 ms, never in the',
+    '  background. Only one set runs at a time.',
+    '  It resizes the page after your steps. The app does not run again what it computed at the size of the step',
+    '  (a map fit to an element, a layout measured once), so a resized shot shows the result of the old size.',
+    `  For such a requirement, for each size (${sizes}): resize the browser, do the steps at that size, then`,
+    '  take the set with --here, which shoots only the current size.',
+    '- A shot is evidence only when it shows the state that the requirement is about: the element open and',
+    '  selected, the map showing that element, the data loaded. A blank or half-loaded map, a loading state or a',
+    '  page with nothing selected is not evidence: wait, or do the steps again, and take the set again.'
+  ];
+}
+
 /** Where the agent tests: the app's address, the browser session and the commands it may run. */
 export type TestEnv = {
   url: string;
   session: string;
   shots: string;
+  /** The sizes of a screenshot set, like 1400x900. */
+  sizes?: string[];
   commands: string[];
   /** The dev-server output of this run. */
   appLog?: string;
   /** True when the fake API of earlier test runs is loaded already. */
   mocked?: boolean;
 };
+
+export { sessionWriteLines };
 
 export function testPrompt(t: Ticket, f: Flow, boardComments: string[], env: TestEnv) {
   const left = (f.steps ?? []).filter((s) => s.state !== 'done');
@@ -195,7 +282,10 @@ export function testPrompt(t: Ticket, f: Flow, boardComments: string[], env: Tes
     'The code is built in this worktree. Check every requirement and collect evidence for it.',
     '',
     '# Requirements',
-    ...(f.requirements ?? []).map((r) => `- ${r.id}: ${r.text}. Check: ${r.check}`),
+    ...(f.requirements ?? []).map(
+      (r) => `- ${r.id}: ${r.text}. Check: ${r.check}${r.data ? ` Data: ${r.data}` : ''}`
+    ),
+    ...testDataSection(),
     '',
     '# Writes to the backend',
     ...(f.writes?.length
@@ -204,6 +294,7 @@ export function testPrompt(t: Ticket, f: Flow, boardComments: string[], env: Tes
           ...f.writes.map((w) => `- ${w.method} ${w.path}: ${w.why}`)
         ]
       : ['No writes to the backend are approved. Fake every write in .playwright-cli/mock.js.']),
+    ...sessionWriteLines(),
     'Report each approved write in `writes`: made = true only when the request reached the real backend, with the',
     'status in `result`. When you cannot make it for real (for example no real record exists to write to), set made',
     'to false and say why. Never count a faked answer as made.',
@@ -240,7 +331,9 @@ export function testPrompt(t: Ticket, f: Flow, boardComments: string[], env: Tes
     '  Add --focus="<heading text or CSS selector>" for the part of the page that the requirement is about.',
     '  The shots show the viewport, not the whole page: without --focus a phone shot shows only the top.',
     '  When you view the shots, check that each size shows that part. If not, take the set again with a better target.',
+    ...shotRules(env),
     '- A requirement that a test proves needs the test only: run it and give the command.',
+    ...RECORD_RULES,
     '- A 502 or a connection error from the app usually means the network or the dev backend blinked.',
     '  Wait a few seconds, reload and try again, up to 3 times, before you report the backend as broken.',
     ...(env.mocked
@@ -265,6 +358,14 @@ export function testPrompt(t: Ticket, f: Flow, boardComments: string[], env: Tes
     '  `expected` (what should be true, one plain sentence), `found` (what you found instead, one plain sentence that',
     '  names the case: the edge, the state, the page) and `note` (what you tried, and what a fix could be).',
     '  Write `expected` and `found` for a developer who has not read the code: no function or file names.',
+    '- ok is true only when every part of the check was done: each step, size, data state and direction that it',
+    '  names, in the browser or by a test that covers it. List each part that you did not see in the browser in',
+    '  `unchecked`, with why: covered (a passing test covers it: name the test), not-done, or requirement-unclear',
+    '  (the requirement asks for more than the ticket, and the app does what the ticket asks: say what it does).',
+    '  Do the browser part when the data has it: not-done is for what you could not do, not for what you skipped.',
+    '  Only not-done and requirement-unclear parts keep a requirement from passing. The developer decides on them.',
+    '  A check that says a test must fail before the fix is for Development, which wrote the test first: do not',
+    '  revert the fix to see it, and do not list it.',
     `- Shell commands that you may run, one for each call: ${env.commands.join('; ')}. Anything else is refused.`,
     '- Check every data state that a check lists: with real data where it exists, else in .playwright-cli/mock.js.',
     '  Name the state in the shot name (R2-empty, R2-many).',
@@ -292,17 +393,49 @@ export function applyTest(
 ): Flow {
   const evidence: Record<string, Evidence> = {};
   for (const x of r.requirements) {
+    // A pass with parts of its check left out is not a pass.
+    // A part that a passing test covers is checked. The rest are gaps for the developer to decide on.
+    const covered = x.unchecked.filter((u) => u.why === 'covered' && u.by.trim());
+    const unchecked = x.unchecked
+      .filter((u) => u.part.trim() && !covered.includes(u))
+      .map((u) =>
+        u.why === 'requirement-unclear'
+          ? `${u.part} (the requirement asks for more than the ticket; the app: ${u.by.trim() || 'not said'})`
+          : u.part
+      );
+    // Shots of a record that no one checked can show nothing: the tester must name it.
+    const noRecord = x.shots.length > 0 && !x.record.trim();
+    const ok = x.ok && !unchecked.length && !noRecord;
+    const found = !x.ok
+      ? x.found
+      : unchecked.length
+        ? `Not checked: ${unchecked.join('; ')}.`
+        : noRecord
+          ? 'The evidence does not name the record that it used, or show that the record has the data that the requirement needs.'
+          : x.found;
     evidence[x.id] = {
-      ok: x.ok,
+      ok,
       data: x.data,
       ...(x.test ? { test: x.test } : {}),
       ...(x.shots.length
         ? { shots: shotFiles ? expandShots(x.shots, shotFiles.files, shotFiles.sizes) : x.shots }
         : {}),
-      ...(x.seen ? { seen: x.seen } : {}),
-      ...(!x.ok && x.expected ? { expected: x.expected } : {}),
-      ...(!x.ok && x.found ? { found: x.found } : {}),
-      ...(x.note && !x.ok ? { note: x.note } : {})
+      ...(x.seen || covered.length
+        ? {
+            seen: [
+              x.seen,
+              covered.length &&
+                `Covered by tests: ${covered.map((u) => `${u.part} (${u.by.trim()})`).join('; ')}.`
+            ]
+              .filter(Boolean)
+              .join(' ')
+          }
+        : {}),
+      ...(x.record.trim() ? { record: x.record.trim() } : {}),
+      ...(x.ok && !ok ? { gap: true } : {}),
+      ...(!ok && x.expected ? { expected: x.expected } : {}),
+      ...(!ok && found ? { found } : {}),
+      ...(x.note && !ok ? { note: x.note } : {})
     };
   }
   const writeRuns = r.writes.map((w) => ({
@@ -365,13 +498,31 @@ function withDataNote(
 /** What the developer does after a test run: test again, or approve. */
 function testNeed(f: Flow, evidence: Record<string, Evidence>): Need {
   const ids = (f.requirements ?? []).map((q) => q.id);
-  const failing = ids.filter((id) => !evidence[id]?.ok);
+  const all = ids.filter((id) => !evidence[id]?.ok);
   const open = { id: 'openWorktree', label: 'Open worktree' };
+  // Gaps in the evidence are not failures: the tester saw the requirement work where it looked. The
+  // developer reads what was not checked, and approves or tests again.
+  const failing = all.filter((id) => !evidence[id]?.gap);
+  const gaps = all.filter((id) => evidence[id]?.gap);
+  if (!failing.length && gaps.length) {
+    return {
+      kind: 'decision',
+      ask: `No requirement failed. ${listIds(gaps)} ${gaps.length > 1 ? 'have' : 'has'} parts that were not checked.`,
+      detail: gaps
+        .map((id) => `${id}: ${(evidence[id]!.found ?? '').replace(/\.?$/, '.')}`)
+        .join(' '),
+      actions: [
+        { id: 'startTesting', label: 'Test again' },
+        { id: 'approveTesting', label: 'Approve for code review' },
+        open
+      ]
+    };
+  }
   return failing.length
     ? {
         kind: 'problem',
         ask: `${listIds(failing)} ${failing.length > 1 ? 'do' : 'does'} not pass.`,
-        detail: failing
+        detail: all
           .map((id) => {
             const e = evidence[id];
             if (e?.found) {

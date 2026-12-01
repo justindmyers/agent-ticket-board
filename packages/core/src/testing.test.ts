@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { acceptBuild, applyBuild } from './development';
 import { shotGroups, shotSet } from './look';
+import { testDataSection } from './planning';
 import {
   applyRetake,
   applyTest,
@@ -55,6 +56,8 @@ const pass: TestResult = {
       test: 'pnpm vitest sort',
       shots: [],
       seen: '',
+      record: '',
+      unchecked: [],
       data: 'none',
       expected: '',
       found: '',
@@ -66,6 +69,8 @@ const pass: TestResult = {
       test: '',
       shots: ['/shots/PROJ-7/R2-light-1400x900.png'],
       seen: 'The list sorted by zones, highest first.',
+      record: 'Record 1: it has the data.',
+      unchecked: [],
       data: 'real',
       expected: '',
       found: '',
@@ -160,6 +165,8 @@ describe('the test answer', () => {
       'test',
       'shots',
       'seen',
+      'record',
+      'unchecked',
       'data',
       'expected',
       'found',
@@ -174,7 +181,8 @@ describe('the test answer', () => {
       ok: true,
       data: 'real',
       shots: ['/shots/PROJ-7/R2-light-1400x900.png'],
-      seen: 'The list sorted by zones, highest first.'
+      seen: 'The list sorted by zones, highest first.',
+      record: 'Record 1: it has the data.'
     });
     expect(f.evidence?.R1).toEqual({ ok: true, data: 'none', test: 'pnpm vitest sort' });
     expect(f.need).toEqual({
@@ -269,6 +277,8 @@ describe('screenshot sets', () => {
             test: '',
             shots: ['R2-list'],
             seen: 'ok',
+            record: 'Record 1: it has the data.',
+            unchecked: [],
             data: 'real',
             expected: '',
             found: '',
@@ -610,6 +620,8 @@ describe('a retake of the screenshots', () => {
           test: '',
           shots,
           seen: 'New.',
+          record: 'Record 1: it has the data.',
+          unchecked: [],
           data: 'real',
           expected: '',
           found: '',
@@ -621,6 +633,8 @@ describe('a retake of the screenshots', () => {
           test: '',
           shots: ['R9-x'],
           seen: '',
+          record: 'Record 1: it has the data.',
+          unchecked: [],
           data: 'real',
           expected: '',
           found: '',
@@ -649,5 +663,198 @@ describe('a retake of the screenshots', () => {
     const out = applyRetake(flow, result([]));
     expect(out.evidence?.R1?.shots).toEqual(flow.evidence?.R1?.shots);
     expect(Object.keys(out.evidence ?? {})).toEqual(['R1', 'R2']);
+  });
+});
+
+describe('a pass with parts left out', () => {
+  const base = {
+    id: 'R1',
+    ok: true,
+    test: '',
+    shots: ['R1-back'],
+    seen: 'Back framed the site.',
+    record: 'Site A (id 1): its facility shows on the map.',
+    data: 'real' as const,
+    expected: '',
+    found: '',
+    note: ''
+  };
+  const flow = {
+    stage: 'testing' as const,
+    requirements: [{ id: 'R1', text: 'Back frames', check: 'Back, Forward' }]
+  };
+  const result = (
+    unchecked: { part: string; why: 'covered' | 'not-done' | 'requirement-unclear'; by: string }[]
+  ) => ({
+    requirements: [{ ...base, unchecked }],
+    writes: [],
+    fixes: [],
+    summary: 's'
+  });
+
+  it('counts a requirement with an unchecked part as not passed, and names the parts', () => {
+    const f = applyTest(
+      flow,
+      result([
+        { part: 'Forward', why: 'not-done', by: '' },
+        { part: 'the panel text', why: 'requirement-unclear', by: 'it shows the element list' }
+      ])
+    );
+    expect(f.evidence?.R1).toMatchObject({
+      ok: false,
+      gap: true,
+      found:
+        'Not checked: Forward; the panel text (the requirement asks for more than the ticket; the app: it shows the element list).'
+    });
+  });
+
+  it('counts a part that a passing test covers as checked, and says so in seen', () => {
+    const e = applyTest(
+      flow,
+      result([{ part: 'Region Back', why: 'covered', by: 'use-frame.test.tsx' }])
+    ).evidence?.R1;
+    expect(e?.ok).toBe(true);
+    expect(e?.seen).toContain('Covered by tests: Region Back (use-frame.test.tsx).');
+    // A covered part with no test named is not covered.
+    expect(
+      applyTest(flow, result([{ part: 'Region Back', why: 'covered', by: ' ' }])).evidence?.R1?.ok
+    ).toBe(false);
+  });
+
+  it('asks the developer about gaps, with approval offered, and calls only real failures failing', () => {
+    const gapsOnly = applyTest(flow, result([{ part: 'Forward', why: 'not-done', by: '' }]));
+    expect(gapsOnly.need).toMatchObject({
+      kind: 'decision',
+      ask: 'No requirement failed. R1 has parts that were not checked.',
+      actions: [{ id: 'startTesting' }, { id: 'approveTesting' }, { id: 'openWorktree' }]
+    });
+  });
+
+  it('passes when every part was checked', () => {
+    expect(applyTest(flow, result([])).evidence?.R1?.ok).toBe(true);
+  });
+});
+
+describe('the record of the evidence', () => {
+  const flow = { stage: 'testing' as const, requirements: [{ id: 'R1', text: 'x', check: 'y' }] };
+  const answer = (record: string, shots: string[]) => ({
+    requirements: [
+      {
+        id: 'R1',
+        ok: true,
+        test: '',
+        shots,
+        seen: 'Seen.',
+        record,
+        unchecked: [],
+        data: 'real' as const,
+        expected: '',
+        found: '',
+        note: ''
+      }
+    ],
+    writes: [],
+    fixes: [],
+    summary: 's'
+  });
+
+  it('does not pass shots that name no record', () => {
+    expect(applyTest(flow, answer(' ', ['R1-a'])).evidence?.R1).toMatchObject({
+      ok: false,
+      found: expect.stringMatching(/does not name the record/)
+    });
+  });
+  it('keeps the record, and needs none for a test alone', () => {
+    expect(
+      applyTest(flow, answer('Site B (id 4): 2 facilities on the map.', ['R1-a'])).evidence?.R1
+    ).toMatchObject({
+      ok: true,
+      record: 'Site B (id 4): 2 facilities on the map.'
+    });
+    expect(applyTest(flow, answer('', [])).evidence?.R1?.ok).toBe(true);
+  });
+  it('gives the tester the data of each requirement and the notes, and says to check the record first', () => {
+    const p = testPrompt(
+      { ...ticket },
+      {
+        stage: 'testing',
+        requirements: [
+          {
+            id: 'R1',
+            text: 'Back frames',
+            check: 'Click',
+            data: 'A site whose facilities have a location'
+          }
+        ]
+      },
+      [],
+      { url: 'http://x/', session: 's', shots: 'atb shots K', commands: [] }
+    );
+    expect(p).toContain('Check: Click Data: A site whose facilities have a location');
+    expect(p).toMatch(
+      /opens on the organization and the page that the last run used: do not test there unless it\s+fits/
+    );
+    expect(p).toMatch(/Switch the organization in the app when a note names another one/);
+    expect(p).toMatch(/check in the app that the record has that data/);
+    expect(p).toMatch(
+      /Screenshots that you take yourself \(playwright-cli screenshot\) are for you to look at/
+    );
+  });
+});
+
+describe('the test data notes', () => {
+  it("go to Planning and Testing, before the agent's own reading", () => {
+    expect(testDataSection(['Site X: no facility has a location.', ' '])).toEqual([
+      '',
+      '# Test data (from the developer)',
+      'Follow these when you choose or describe the data of a check. They come before your own reading.',
+      '- Site X: no facility has a location.'
+    ]);
+    expect(testDataSection([])).toEqual([]);
+  });
+});
+
+describe('screenshots as evidence', () => {
+  const env = {
+    url: 'http://localhost:3002/',
+    session: 'atb-PROJ-7',
+    shots: 'atb shots PROJ-7',
+    sizes: ['1400x900', '3440x1440'],
+    commands: ['pnpm']
+  };
+  const p = testPrompt(ticket, { stage: 'testing', requirements: [] }, [], env);
+
+  it('says the shots show the page as the steps left it, with no reload', () => {
+    expect(p).toMatch(/does not reload or navigate: it shows the page as your steps left it/);
+  });
+  it('makes state that the app computes at one size use --here, at each size of the set', () => {
+    expect(p).toMatch(/a map fit to an element, a layout measured once/);
+    expect(p).toMatch(
+      /for each size \(1400x900, 3440x1440\): resize the browser, do the steps at that size/
+    );
+    expect(p).toMatch(/--here/);
+  });
+  it('does not count a shot with a blank map or nothing selected', () => {
+    expect(p).toMatch(
+      /A shot is evidence only when it shows the state that the requirement is about/
+    );
+    expect(p).toMatch(/a\s+page with nothing selected is not evidence/);
+  });
+  it('fails a page that shows something selected that its URL does not name', () => {
+    expect(p).toMatch(/The page must agree with its URL/);
+    expect(p).toMatch(/still shows as\s+selected or open is a failure/);
+  });
+  it('counts a part that a passing test covers as checked', () => {
+    expect(p).toMatch(/covered \(a passing test covers it: name the test\)/);
+  });
+  it('runs a set in the foreground with a long timeout', () => {
+    expect(p).toMatch(/Bash timeout at 600000 ms, never in the\s+background/);
+  });
+  it('makes a pass need every part of the check', () => {
+    expect(p).toMatch(
+      /Only not-done and requirement-unclear parts keep a requirement from passing/
+    );
+    expect(p).toMatch(/not-done is for what you could not do, not for what you skipped/);
+    expect(p).toMatch(/must fail before the fix is for Development/);
   });
 });

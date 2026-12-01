@@ -7,7 +7,8 @@ import {
   canDevelop,
   markStep,
   parseBuild,
-  type BuildResult
+  type BuildResult,
+  failedRequirementsSection
 } from './development';
 import type { Flow, Ticket } from './types';
 
@@ -267,5 +268,28 @@ describe('the build prompt after a failed Testing', () => {
       "- R6: Upgrade only when Ready\n  Result: Expected: Upgrade only when Ready. Found: Edge E (Update Failed) can upgrade. Tester's note: The helper allows a retry."
     );
     expect(p.split('# Requirements that failed in Testing')[1]).not.toContain('- R1');
+  });
+});
+
+describe('a gap in the evidence', () => {
+  it('does not go to the build as a failure: the code is not the cause', () => {
+    const f = {
+      stage: 'testing' as const,
+      requirements: [
+        { id: 'R1', text: 'Back frames', check: 'c' },
+        { id: 'R2', text: 'Re-center', check: 'c' },
+        { id: 'R3', text: 'Selection', check: 'c' }
+      ],
+      evidence: {
+        R1: { ok: false, gap: true, found: 'Not checked: Forward.' },
+        R2: { ok: false, found: 'Not checked: the ultrawide set.' },
+        R3: { ok: false, found: 'Motor Pool stays selected after Back.' }
+      }
+    };
+    const s = failedRequirementsSection(f).join('\n');
+    expect(s).toContain('R3: Selection');
+    expect(s).not.toContain('R1:');
+    expect(s).not.toContain('R2:');
+    expect(failedRequirementsSection({ ...f, evidence: { R1: f.evidence.R1 } })).toEqual([]);
   });
 });

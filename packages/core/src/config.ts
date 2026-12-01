@@ -41,6 +41,10 @@ export type Config = {
     memorySkip: string[];
   };
   app: {
+    /** The developer's notes on the test data: records to use, and records that cannot show a change. */
+    testData: string[];
+    /** Writes that every test run may make, like switching the organization: `PUT /path/:id`. */
+    sessionWrites: string[];
     devCommand: string | null;
     ownerPort: number;
     buildPorts: [number, number];
@@ -81,6 +85,8 @@ export const DEFAULTS: Config = {
     memorySkip: []
   },
   app: {
+    testData: [],
+    sessionWrites: [],
     devCommand: null,
     ownerPort: 3000,
     buildPorts: [3001, 3005],

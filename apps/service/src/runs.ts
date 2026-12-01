@@ -47,6 +47,7 @@ import {
   HOME,
   memorySection,
   projectMemory,
+  standingWrites,
   boardCommand,
   describeFailure
 } from '@agent-ticket-board/core';
@@ -142,6 +143,7 @@ export type AppEnv = {
   url: string;
   session: string;
   shots: string;
+  sizes: string[];
   mocked: boolean;
   appLog: string;
 };
@@ -895,7 +897,8 @@ export class Runs {
     const browser = this.browser(key, f.worktree!, env);
     const keep = [ownerPort, Number(loginCheck?.split(':')[1])].filter((p) => p > 0);
     // Moving the ticket to Testing approved the writes of its plan: the browser lets only those through.
-    const writes = f.writes ?? [];
+    // The approved writes of the plan, and the session writes of the config (switching the organization).
+    const writes = [...(f.writes ?? []), ...standingWrites(CONFIG.app.sessionWrites)];
     if (await browser.isOpen()) {
       await browser.routes(url, keep, writes);
       await browser.goto(url);
@@ -931,6 +934,7 @@ export class Runs {
       url,
       session: sessionOf(key),
       shots: `${this.shotsCommand()} ${key}`,
+      sizes: CONFIG.app.shotSizes,
       mocked,
       appLog: join(log.dir, 'app.log')
     };

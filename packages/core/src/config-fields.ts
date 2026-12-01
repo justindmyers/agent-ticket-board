@@ -155,6 +155,18 @@ export const CONFIG_SECTIONS: ConfigSection[] = [
     title: 'App under test',
     fields: [
       {
+        key: 'app.sessionWrites',
+        label: 'Writes allowed in every test',
+        help: 'Writes that change the session, not the data, such as switching the organization. One for each line: the method and the path, for example PUT /admin/companies/:org/users/:user.',
+        kind: 'list'
+      },
+      {
+        key: 'app.testData',
+        label: 'Test data notes',
+        help: 'One note for each line, for Planning and Testing: records to test on, and records that cannot show a change (for example a site with no facility locations).',
+        kind: 'list'
+      },
+      {
         key: 'app.devCommand',
         label: 'Dev command',
         help: 'The command that starts the app. {port} is the leased port.',
