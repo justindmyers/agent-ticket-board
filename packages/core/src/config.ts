@@ -37,6 +37,8 @@ export type Config = {
     testMock: string | null;
     /** The commit and pull request types that the repository accepts. Empty: the common list. */
     commitTypes: string[];
+    /** Headings of the Claude Code memory index that agent prompts leave out. */
+    memorySkip: string[];
   };
   app: {
     devCommand: string | null;
@@ -75,7 +77,8 @@ export const DEFAULTS: Config = {
     checks: [],
     beforeCommit: [],
     testMock: null,
-    commitTypes: []
+    commitTypes: [],
+    memorySkip: []
   },
   app: {
     devCommand: null,

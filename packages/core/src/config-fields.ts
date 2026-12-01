@@ -141,6 +141,12 @@ export const CONFIG_SECTIONS: ConfigSection[] = [
         label: 'Commit types',
         help: 'The types that the repository accepts in a commit or pull request title. Empty: feat, fix, refactor, test, docs, chore, style, perf, build, ci.',
         kind: 'list'
+      },
+      {
+        key: 'repo.memorySkip',
+        label: 'Memory sections to skip',
+        help: 'Headings of your Claude Code memory index (MEMORY.md) that agent prompts leave out, for example notes on other tickets. The notes stay on disk.',
+        kind: 'list'
       }
     ]
   },

@@ -13,11 +13,35 @@ export function memoryDir(checkout: string, claudeHome = join(homedir(), '.claud
 
 export type ProjectMemory = { dir: string; index: string };
 
-/** The memory of a checkout, or null when it has no index. */
-export function projectMemory(checkout: string, claudeHome?: string): ProjectMemory | null {
+/**
+ * The memory of a checkout, or null when it has no index. `skip` names `## ` sections of the index that
+ * agent prompts leave out (a heading that starts with an entry, any case): notes on other tickets, say.
+ */
+export function projectMemory(
+  checkout: string,
+  claudeHome?: string,
+  skip: string[] = []
+): ProjectMemory | null {
   const dir = memoryDir(checkout, claudeHome);
   const file = join(dir, 'MEMORY.md');
-  return existsSync(file) ? { dir, index: readFileSync(file, 'utf8').trim() } : null;
+  return existsSync(file)
+    ? { dir, index: withoutSections(readFileSync(file, 'utf8'), skip).trim() }
+    : null;
+}
+
+/** A markdown text without the `## ` sections whose heading starts with one of `skip`. */
+export function withoutSections(md: string, skip: string[]) {
+  const names = skip.map((s) => s.trim().toLowerCase()).filter(Boolean);
+  if (!names.length) {
+    return md;
+  }
+  return md
+    .split(/^(?=## )/m)
+    .filter((part) => {
+      const heading = /^## (.*)/.exec(part)?.[1]?.trim().toLowerCase();
+      return !heading || !names.some((n) => heading.startsWith(n));
+    })
+    .join('');
 }
 
 /** The part of a prompt with the memory index. */

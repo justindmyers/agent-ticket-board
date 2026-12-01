@@ -793,7 +793,7 @@ export class Runs {
           ? await this.worktree(key, t, log)
           : (app?.cwd ?? (await worktreeOf(FLOWS[key]!)) ?? (await this.mainCopy(key)));
       // The developer's Claude Code memory of the main checkout: a worktree has none of its own.
-      const memory = projectMemory(this.d.repo()!, this.d.claudeHome);
+      const memory = projectMemory(this.d.repo()!, this.d.claudeHome, CONFIG.repo.memorySkip);
       const prompt =
         spec.prompt(t, FLOWS[key]!, await this.d.comments(key), app) +
         (memory ? `\n${memorySection(memory)}` : '');
