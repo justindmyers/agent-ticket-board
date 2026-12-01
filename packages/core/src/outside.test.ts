@@ -86,6 +86,31 @@ describe('findOutside in a real repository', () => {
     expect(o).toEqual({ files: [], commits: [], head: git(wt, 'rev-parse', 'HEAD'), ahead: 0 });
     expect(hasOutside(o)).toBe(false);
   });
+  it("shows nothing while a build writes the worktree: its edits are the board's", async () => {
+    writeFileSync(join(wt, 'building.ts'), 'x\n');
+    const building = (state: 'running' | 'queued', stage: string, task?: 'review-fix') =>
+      findOutside({
+        ...flow(),
+        run: {
+          id: 'r',
+          state,
+          stage: stage as never,
+          started: 'n',
+          model: 'opus',
+          ...(task ? { task } : {})
+        }
+      });
+    expect(await building('running', 'development')).toBeNull();
+    expect(await building('queued', 'development')).toBeNull();
+    expect(await building('running', 'code-review', 'review-fix')).toBeNull();
+    // A run that only reads does not hide the files.
+    expect(await building('running', 'code-review')).toBeNull();
+    expect((await building('running', 'planning'))?.files).toContainEqual({
+      path: 'building.ts',
+      kind: 'new'
+    });
+    rmSync(join(wt, 'building.ts'));
+  });
   it('shows uncommitted files, new, changed and deleted', async () => {
     writeFileSync(join(wt, 'base.txt'), 'changed\n');
     mkdirSync(join(wt, 'dir'));
@@ -215,8 +240,10 @@ describe('changesCode', () => {
   it('is true for the runs that write code', () => {
     expect(changesCode({ stage: 'development' })).toBe(true);
     expect(changesCode({ stage: 'code-review', task: 'review-fix' })).toBe(true);
-    expect(changesCode({ stage: 'testing' })).toBe(false);
-    expect(changesCode({ stage: 'code-review' })).toBe(false);
+    // Testing and the review edit code too: Testing fixes what it finds, the review fixes confirmed findings.
+    expect(changesCode({ stage: 'testing' })).toBe(true);
+    expect(changesCode({ stage: 'code-review' })).toBe(true);
+    expect(changesCode({ stage: 'planning' })).toBe(false);
     expect(changesCode({ stage: 'code-review', task: 'commit-plan' })).toBe(false);
   });
 });

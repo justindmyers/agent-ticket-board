@@ -134,7 +134,8 @@ describe('Runs.plan', () => {
       tools: PLAN_TOOLS,
       allowedTools: PLAN_ALLOWED,
       permissionMode: 'dontAsk',
-      settingSources: ['project', 'local'],
+      settingSources: ['project'],
+      settings: { autoMemoryEnabled: false, outputStyle: 'default' },
       strictMcpConfig: true,
       plugins: [{ type: 'local', path: '/plugin' }],
       pathToClaudeCodeExecutable: '/usr/local/bin/claude'
@@ -167,7 +168,7 @@ describe('Runs.plan', () => {
     expect(readFileSync(join(runDir, 'prompt.md'), 'utf8')).toContain('Keep it small.');
     expect(JSON.parse(readFileSync(join(runDir, 'options.json'), 'utf8'))).toMatchObject({
       model: 'sonnet',
-      settingSources: ['project', 'local']
+      settingSources: ['project']
     });
     expect(readFileSync(join(runDir, 'messages.jsonl'), 'utf8').trim().split('\n')).toHaveLength(2);
     expect(JSON.parse(readFileSync(join(runDir, 'output.json'), 'utf8'))).toEqual(plan);
@@ -402,7 +403,7 @@ describe('Runs.develop', () => {
       tools: expect.arrayContaining(['Edit', 'Write', 'Bash']),
       allowedTools: BUILD_ALLOWED,
       permissionMode: 'dontAsk',
-      settingSources: ['project', 'local'],
+      settingSources: ['project'],
       strictMcpConfig: true
     });
     expect(Object.keys(o.mcpServers ?? {})).toEqual(['board']);
@@ -909,7 +910,7 @@ describe('Runs.review', () => {
       cwd: wt,
       model: 'opus',
       permissionMode: 'dontAsk',
-      settingSources: ['project', 'local'],
+      settingSources: ['project'],
       strictMcpConfig: true
     });
     expect(Object.keys(o.agents ?? {})).toEqual(['correctness', 'code-style']);
@@ -1707,6 +1708,26 @@ describe('Runs.startOver', () => {
     expect(lessons).toHaveLength(1);
     const types = (await readTimeline('PROJ-77')).filter((e) => e.type === 'start-over');
     expect(types).toHaveLength(1);
+  });
+
+  it('adds the lessons note once over two start overs, and gives a note to the agent once', async () => {
+    const comments = async (key: string) => (await listComments(key)).map((c) => c.text);
+    const first = setup();
+    await saveFlow('PROJ-78', { ...built(first.wt), branch: 'feature/PROJ-5-x' });
+    const { r } = runs(fakeQuery([]).query, { repo: () => first.repo, comments });
+    await r.startOver('PROJ-78');
+    const second = setup();
+    await saveFlow('PROJ-78', built(second.wt));
+    const again = runs(fakeQuery([]).query, { repo: () => second.repo, comments }).r;
+    await again.startOver('PROJ-78');
+    const lessons = (await listComments('PROJ-78')).filter((c) => c.text.startsWith('Lessons'));
+    expect(lessons).toHaveLength(1);
+
+    const { query, calls } = fakeQuery([init, success(plan)]);
+    const p = runs(query, { comments: async () => ['Twice.', 'Twice.'] }).r;
+    await p.plan('PROJ-78');
+    await idle(p);
+    expect(calls[0]!.prompt.match(/Twice\./g)).toHaveLength(1);
   });
 
   it('refuses while a run is active', async () => {

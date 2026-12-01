@@ -39,9 +39,9 @@ describe('REUSE_RULES', () => {
   it('makes the plan name what each step reuses', () => {
     expect(planPrompt(t as never, [])).toMatch(/name the existing code that the step reuses/);
   });
-  it('makes the build check its diff for duplicates before the final gate', () => {
-    expect(buildPrompt(t as never, f as never, [])).toMatch(
-      /Before the final gate, read your diff/
-    );
+  it('makes the build check its change for duplicates before the final gate, without the whole diff', () => {
+    const p = buildPrompt(t as never, f as never, []);
+    expect(p).toMatch(/Before the final gate, check your change for duplicates/);
+    expect(p).toMatch(/read only the new code, not the whole diff/);
   });
 });

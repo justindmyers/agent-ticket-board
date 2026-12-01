@@ -6,7 +6,7 @@ export const GH_WRITE =
   /\bgh\s+(?:(?:pr\s+(?:create|merge|comment|edit|close|reopen|review|ready|lock|unlock))|(?:issue\s+(?:create|comment|edit|close|reopen|delete|transfer|lock|unlock|pin|unpin))|(?:release\s+(?:create|edit|delete|upload))|(?:repo\s+(?:create|delete|edit|rename|archive|fork|sync))|(?:api\b[^;&|]*(?:-X|--method)\s*(?:POST|PUT|PATCH|DELETE)))/i;
 /** A dev server, Storybook or app server started by hand: the board starts the app of a ticket itself. */
 export const SERVER_START =
-  /(?:\bpnpm\b[^;&|]*(?<![\w-])(?:dev|serve|start|storybook)(?![\w:-]))|(?:\b(?:npx|pnpm\s+exec)\s+vite\b(?![\w-]))/;
+  /(?:\bpnpm\b[^;&|]*(?<![\w/.-])(?:dev|serve|start|storybook)(?![\w:/.-]))|(?:\b(?:npx|pnpm\s+exec)\s+vite\b(?![\w-]))/;
 // Only a client may pass --approved (the developer's approval); the agent uses `atb move` without it.
 export const SELF_APPROVE = /\batb(\.cjs)?\b[^;&|]*\bmove\b[^;&|]*--approved\b/;
 

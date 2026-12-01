@@ -435,7 +435,10 @@ export class Runs {
     }
     await audit(key, 'developer', 'start-over', { archive: dir, worktree: wt, branch: f.branch });
     await this.write(key, startOver(f));
-    await addComment(key, lessons, false);
+    // A second start over has the same lessons: the note is there already.
+    if (!(await this.d.comments(key)).includes(lessons)) {
+      await addComment(key, lessons, false);
+    }
     return { archive: dir };
   }
 
@@ -800,7 +803,8 @@ export class Runs {
       // The developer's Claude Code memory of the main checkout: a worktree has none of its own.
       const memory = projectMemory(this.d.repo()!, this.d.claudeHome, CONFIG.repo.memorySkip);
       const prompt =
-        spec.prompt(t, FLOWS[key]!, await this.d.comments(key), app) +
+        // A note given twice (a resend, a second start over) goes into the prompt once.
+        spec.prompt(t, FLOWS[key]!, [...new Set(await this.d.comments(key))], app) +
         (memory ? `\n${memorySection(memory)}` : '');
       const options = {
         ...this.options(key, spec, cwd, ac, log, app),
@@ -1087,7 +1091,12 @@ export class Runs {
           ? testAllowed(this.shotsCommand())
           : spec.allowed,
       permissionMode: 'dontAsk',
-      settingSources: ['project', 'local'],
+      // Only the repository's committed settings. A worktree run also picks up the main checkout's
+      // settings.local.json (its output style, hooks and permissions), which are the developer's own.
+      settingSources: ['project'],
+      // Claude Code loads the main checkout's memory index by itself in a worktree, and the prompt has it
+      // already (filtered): no second copy. The default output style: no teaching notes in an unattended run.
+      settings: { autoMemoryEnabled: false, outputStyle: 'default' },
       strictMcpConfig: true,
       plugins: [{ type: 'local', path: this.d.plugin }],
       ...(spec.agents ? { agents: spec.agents } : {}),

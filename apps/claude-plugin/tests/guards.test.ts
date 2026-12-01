@@ -61,7 +61,10 @@ test('guards: agents do not start servers; the board runs the app', async () => 
     'pnpm --filter nq test:once src/a.test.tsx',
     'npx vitest run src/a.test.ts',
     'pnpm --filter shared storybook:build',
-    'pnpm exec playwright-cli -s=atb-X goto http://localhost:3002/'
+    'pnpm exec playwright-cli -s=atb-X goto http://localhost:3002/',
+    // /dev/null and a file path are not the dev script.
+    'pnpm exec playwright-cli -s=atb-X goto http://localhost:3002/1/sites >/dev/null; sleep 3',
+    'pnpm --filter nq test:once src/start/a.test.tsx 2>/dev/null'
   ]) {
     expect(refused(cmd)).toBe(false);
   }

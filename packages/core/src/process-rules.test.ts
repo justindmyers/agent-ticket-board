@@ -86,6 +86,20 @@ describe('build rules', () => {
   it('starts no servers', () => {
     expect(p).toMatch(/Do not start a dev server, Storybook or a watcher/);
   });
+  it('checks each step with its test only, and runs the final gate once', () => {
+    expect(p).toMatch(
+      /run the targeted test for that step\. Do not run lint or the type check after each step/
+    );
+    expect(p).toMatch(/run the final gate once: lint with its fix option/);
+    expect(p).toMatch(/run again only the check that failed/);
+  });
+  it('skips a step that only repeats checks that passed', () => {
+    expect(p).toMatch(/A step that only runs checks that already passed/);
+  });
+  it('reads a skill file only when a step names it', () => {
+    expect(p).toMatch(/CLAUDE\.md is in your context already/);
+    expect(p).toMatch(/Read a skill file only when a step names the skill/);
+  });
   it('runs the generators that the repository checks', () => {
     expect(p).toMatch(/run the generators that\s+your change needs before the final gate/);
   });

@@ -82,7 +82,9 @@ export async function snapshotWorktree(dir: string, run: Run = gitRun): Promise<
  * reads takes it when it starts: it saw the code as it was, and later edits are not in its result.
  */
 export const changesCode = (r: { stage: string; task?: string }) =>
-  r.stage === 'development' || r.task === 'review-fix';
+  // Every agent run that has edit tools: the build, Testing (it fixes what it finds), the review (its
+  // agent fixes what the reviewers confirm) and the fix of findings. Planning and the commit plan read.
+  r.stage !== 'planning' && r.task !== 'commit-plan';
 
 /** What the worktree holds that the board did not do. Null when there is no worktree to read. */
 export async function findOutside(
@@ -90,6 +92,11 @@ export async function findOutside(
   run: Run = gitRun
 ): Promise<OutsideWork | null> {
   if (!f?.worktree) {
+    return null;
+  }
+  // A run that changes code is writing the worktree now: its edits are the board's, and the snapshot
+  // when it ends marks them seen. Until then nothing in the worktree can be told apart from it.
+  if (f.run && runActive(f) && changesCode(f.run)) {
     return null;
   }
   const dir = f.worktree;

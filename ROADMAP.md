@@ -52,7 +52,7 @@ Before you build, check these items:
 
 - [x] A session that the Agent SDK starts can continue in the VS Code Claude Code panel. Result: no. The panel hides sessions that the SDK starts. `claude --resume <session>` in a terminal in the same folder continues them.
 - [x] The guard plugin loads in a session that the Agent SDK starts. Result: yes. It refused `git push`.
-- [x] Agent sessions load only the project settings. They do not load the user's CLAUDE.md or MCP servers (`settingSources: ['project', 'local']`, `strictMcpConfig: true`).
+- [x] Agent sessions load only the committed project settings. They do not load the user's CLAUDE.md, MCP servers or local settings (`settingSources: ['project']`, `strictMcpConfig: true`).
 
 Build:
 
