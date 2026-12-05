@@ -191,8 +191,8 @@ Check it: `steps` in the record show each step as todo, current or done. `gate` 
 flowchart TD
   A["You approve the tested change"]:::human --> R
 
-  R["REVIEW RUN<br/>reviewers read the diff:<br/>correctness, code style,<br/>and the agents of your repository<br/>such as a11y and reuse"]:::agent
-  R --> V["A checker opens the source for each finding<br/>and drops what the code does not show"]:::agent
+  R["REVIEW RUN<br/>reviewers read the diff:<br/>correctness, code style, history,<br/>comments against code,<br/>and the agents of your repository<br/>such as a11y and reuse"]:::agent
+  R --> V["A fresh checker gets the claims, not the reasons,<br/>tries to refute each one, and says what the list missed<br/>what the code does not show is dropped"]:::agent
   V --> F["Agent fixes each confirmed blocking finding<br/>style notes stay as they are"]:::agent
   F --> OPEN{"Blocking finding<br/>left open?"}
   OPEN -->|"yes"| RA["Review again"]:::human

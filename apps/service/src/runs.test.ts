@@ -919,7 +919,13 @@ describe('Runs.review', () => {
       settingSources: ['project'],
       strictMcpConfig: true
     });
-    expect(Object.keys(o.agents ?? {})).toEqual(['correctness', 'code-style']);
+    expect(Object.keys(o.agents ?? {})).toEqual([
+      'correctness',
+      'code-style',
+      'history',
+      'drift',
+      'verifier'
+    ]);
     expect(o.allowedTools).toContain('Agent');
 
     const f = await loadFlow('PROJ-61');

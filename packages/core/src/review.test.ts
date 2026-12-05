@@ -4,6 +4,7 @@ import {
   canReview,
   parseReview,
   reviewPrompt,
+  REVIEWERS,
   REVIEW_SCHEMA,
   type ReviewResult
 } from './review';
@@ -147,5 +148,36 @@ describe('reviewPrompt', () => {
     expect(p).toContain('Do not commit, push or merge');
     expect(p).toContain('Please check the empty state');
     expect(p).toContain('pnpm; git diff');
+  });
+
+  it('verifies with a fresh reviewer that gets the claims and not the reasons', () => {
+    const p = reviewPrompt(ticket, approved, [], []);
+    expect(p).toContain('Do not give it your reasons, your evidence or how sure you are');
+    expect(p).toContain('even when the list is empty');
+    expect(p).toContain('with reviewer "verifier"');
+    expect(p).toContain('same pattern at a sibling site');
+    expect(p).toContain('and do not fix it');
+  });
+});
+
+describe('REVIEWERS', () => {
+  it('only read and only use the cheap model', () => {
+    for (const r of Object.values(REVIEWERS)) {
+      expect(r.model).toBe('sonnet');
+      expect(r.tools.some((t) => /^(Edit|Write|MultiEdit)/.test(t))).toBe(false);
+    }
+  });
+
+  it('lets the verifier refute: it defaults to REFUTED and also reports what the list missed', () => {
+    expect(REVIEWERS.verifier.prompt).toContain('Answer REFUTED when you cannot confirm');
+    expect(REVIEWERS.verifier.prompt).toContain('what did the list miss');
+  });
+
+  it('keeps every lens off personal config, generated code and old lines', () => {
+    expect(REVIEWERS['code-style'].prompt).toContain('Never read personal config');
+    for (const k of ['correctness', 'code-style', 'history', 'drift'] as const) {
+      expect(REVIEWERS[k].prompt).toContain('Skip generated code');
+      expect(REVIEWERS[k].prompt).toContain('did not touch');
+    }
   });
 });

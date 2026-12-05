@@ -36,7 +36,13 @@ describe('the code review stage', () => {
   });
 
   it('gives the run the board reviewers and the subagent tool, and no commit or push command', () => {
-    expect(Object.keys(spec.agents ?? {})).toEqual(['correctness', 'code-style']);
+    expect(Object.keys(spec.agents ?? {})).toEqual([
+      'correctness',
+      'code-style',
+      'history',
+      'drift',
+      'verifier'
+    ]);
     expect(spec.tools).toContain('Agent');
     expect(spec.allowed.some((a) => /git (commit|push|merge)/.test(a))).toBe(false);
   });
