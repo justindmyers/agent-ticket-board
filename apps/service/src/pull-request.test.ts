@@ -80,7 +80,8 @@ async function ticket(o: { template?: boolean; pushed?: boolean } = {}) {
       { id: 'R1', text: 'The card shows the version', check: 'c' },
       { id: 'R2', text: 'The card shows the target', check: 'c' },
       { id: 'R3', text: 'The toggle saves', check: 'c' },
-      { id: 'R4', text: 'Only admins see it', check: 'c' }
+      { id: 'R4', text: 'Only admins see it', check: 'c' },
+      { id: 'R5', text: 'The page opens centered', check: 'c' }
     ],
     evidence: {
       R1: {
@@ -93,8 +94,10 @@ async function ticket(o: { template?: boolean; pushed?: boolean } = {}) {
         data: 'real',
         shots: [join(shots, 'card-light.png'), join(shots, 'card-dark.png')]
       },
-      R3: { ok: false, data: 'fake', shots: [shot('toggle.png')] },
-      R4: { ok: true, data: 'none' }
+      R3: { ok: true, data: 'fake', shots: [shot('toggle.png')] },
+      R4: { ok: true, data: 'none' },
+      // A failure: its screenshot shows the failure, so it is not attached.
+      R5: { ok: false, data: 'real', shots: [shot('broken.png')] }
     },
     commits: { plan: [], done: [], summary: 'Update controls for the edge.' },
     push: {
@@ -167,13 +170,16 @@ describe('planPr', () => {
     expect(p.body).toContain('- [x] Feature');
     expect(p.body).toContain('- [ ] Bug Fix');
     expect(p.body).toContain(
-      '- [x] The card shows the version\n- [x] The card shows the target\n- [ ] The toggle saves (tested with mocked data)\n- [x] Only admins see it'
+      '- [x] The card shows the version\n- [x] The card shows the target\n- [x] The toggle saves (tested with mocked data)\n- [x] Only admins see it\n- [ ] The page opens centered'
     );
     expect(p.body).toContain(
       '![The card shows the version](./1-card-light.png)\n\n![The toggle saves](./2-toggle.png)'
     );
     expect(p.body.match(/!\[/g)).toHaveLength(2);
-    expect(p.warning).toBeUndefined();
+    expect(p.body).not.toContain('broken.png');
+    expect(p.warning).toBe(
+      '1 failing requirement has no screenshots here: a screenshot of a failure is not evidence that it works.'
+    );
     expect(p.body).not.toContain('/shots/');
     expect(f.need?.actions.map((a) => a.id)).toEqual(['createPr', 'showPr', 'openWorktree']);
     expect((await loadFlow(key))?.prPlan?.title).toBe(p.title);
@@ -250,7 +256,7 @@ describe('screenshots that are older than the code', () => {
     const f = await planPr(key, undefined, fakeGh().gh);
     expect(f.prPlan?.attach.map((a) => a.name)).toEqual(['1-card-light.png']);
     expect(f.prPlan?.warning).toMatch(
-      /^1 older screenshot is left out: [a-z.]+ changed after it\.$/
+      /^1 older screenshot is left out: [a-z.]+ changed after it\./
     );
   });
   it('counts a change that was committed, not only one that is waiting to be committed', async () => {

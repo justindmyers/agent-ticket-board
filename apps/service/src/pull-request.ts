@@ -89,12 +89,17 @@ function screenshots(f: Flow, worktree: string) {
   const sets: { text: string; shots: string[] }[] = [];
   const checks: BodyFacts['checks'] = [];
   const stale = new Set<string>();
+  let failing = 0;
   for (const r of f.requirements ?? []) {
     const e = f.evidence?.[r.id];
     if (!e) {
       continue;
     }
     checks.push({ text: r.text, ok: e.ok, ...(e.data ? { data: e.data } : {}) });
+    if (!e.ok) {
+      failing += 1;
+      continue;
+    }
     const fresh = (e.shots ?? []).filter((p) => {
       try {
         const st = statSync(p);
@@ -117,11 +122,15 @@ function screenshots(f: Flow, worktree: string) {
     name: `${i + 1}-${basename(p.path)}`,
     alt: p.alt
   }));
-  const note = !stale.size
+  const held = failing
+    ? `${failing} failing requirement${failing === 1 ? ' has' : 's have'} no screenshots here: a screenshot of a failure is not evidence that it works.`
+    : undefined;
+  const staleNote = !stale.size
     ? undefined
     : attach.length
       ? `${stale.size} older screenshot${stale.size === 1 ? ' is' : 's are'} left out: ${changed.file} changed after ${stale.size === 1 ? 'it' : 'them'}.`
       : `The screenshots are older than the code: ${changed.file} changed after them. None are attached. Run Testing again to take new ones.`;
+  const note = [staleNote, held].filter(Boolean).join(' ') || undefined;
   return {
     attach,
     checks,
