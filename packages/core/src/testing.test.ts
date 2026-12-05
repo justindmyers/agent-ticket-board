@@ -581,12 +581,22 @@ describe('a retake of the screenshots', () => {
     commands: ['pnpm exec playwright-cli', '/bin/atb shots']
   };
 
-  it('says that the code is final, and that the agent changes no file and judges nothing', () => {
+  it('says that the code is final, and that the agent changes no file but judges every shot', () => {
     const p = retakePrompt(ticket, flow, env);
     expect(p).toContain('The code in this worktree is final');
     expect(p).toContain('The plan below can differ from the code. That is not a failure');
     expect(p).toContain('Do not change any file of the repository');
-    expect(p).toContain('Do not judge the requirements');
+    expect(p).toContain('Judge every screenshot against its requirement');
+    expect(p).not.toContain('Do not judge the requirements');
+    expect(p).not.toContain('Set ok to true and data to real');
+  });
+  it('asks for the action that the requirement names, and for a framing judgment from the shot', () => {
+    const p = retakePrompt(ticket, flow, env);
+    expect(p).toContain('A requirement about Back needs a shot taken after Back.');
+    expect(p).toContain('An element that is cut off, off-center or larger than the view fails');
+  });
+  it('says that a requirement with an empty `seen` does not pass', () => {
+    expect(retakePrompt(ticket, flow, env)).toContain('with an empty `seen` does not pass');
   });
   it('lists only the requirements that had screenshots, with their set names', () => {
     const p = retakePrompt(ticket, flow, env);
@@ -663,6 +673,66 @@ describe('a retake of the screenshots', () => {
     const out = applyRetake(flow, result([]));
     expect(out.evidence?.R1?.shots).toEqual(flow.evidence?.R1?.shots);
     expect(Object.keys(out.evidence ?? {})).toEqual(['R1', 'R2']);
+  });
+
+  const passing = {
+    ...flow,
+    evidence: { ...flow.evidence, R1: { ok: true, data: 'real' as const } }
+  };
+  const judged = (patch: Record<string, unknown>) => {
+    const r = result(['R1-card']);
+    r.requirements[0] = { ...r.requirements[0]!, ...patch } as (typeof r.requirements)[number];
+    return r;
+  };
+  const files = { files: ['/s/R1-card-light-1400x900.png'], sizes: ['1400x900'] };
+
+  it('records a failure that the agent reports, with the reason, and raises it as a problem', () => {
+    const out = applyRetake(
+      passing,
+      judged({
+        ok: false,
+        seen: 'The facility is cut off on every side.',
+        expected: 'The facility is centered and fully in view.',
+        found: 'The facility is larger than the view.'
+      }),
+      files
+    );
+    expect(out.evidence?.R1).toMatchObject({
+      ok: false,
+      expected: 'The facility is centered and fully in view.',
+      found: 'The facility is larger than the view.',
+      seen: 'The facility is cut off on every side.',
+      shots: ['/s/R1-card-light-1400x900.png']
+    });
+    expect(out.need).toMatchObject({ kind: 'problem' });
+    expect(out.need?.ask).toContain('R1');
+  });
+  it('does not count a pass with an empty `seen`', () => {
+    const out = applyRetake(passing, judged({ ok: true, seen: '  ' }), files);
+    expect(out.evidence?.R1?.ok).toBe(false);
+    expect(out.evidence?.R1?.found).toContain('did not say what the screenshots show');
+    expect(out.need).toMatchObject({ kind: 'problem' });
+  });
+  it('records a failure that has no new screenshots, and keeps the earlier ones', () => {
+    const out = applyRetake(
+      passing,
+      judged({ ok: false, shots: [], seen: 'Back never happened.', found: 'No Back shot.' })
+    );
+    expect(out.evidence?.R1).toMatchObject({ ok: false, found: 'No Back shot.' });
+    expect(out.evidence?.R1?.shots).toBeUndefined();
+  });
+  it('sets no problem when every judged requirement passes with a description', () => {
+    const out = applyRetake(
+      passing,
+      judged({ ok: true, seen: 'Centered and fully in view.' }),
+      files
+    );
+    expect(out.evidence?.R1).toMatchObject({ ok: true, seen: 'Centered and fully in view.' });
+    expect(out.need).toBeUndefined();
+  });
+  it('never turns an earlier failure into a pass', () => {
+    const out = applyRetake(flow, judged({ ok: true, seen: 'Looks fine.' }), files);
+    expect(out.evidence?.R1).toMatchObject({ ok: false, note: 'Kept.' });
   });
 });
 

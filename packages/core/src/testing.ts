@@ -133,7 +133,8 @@ export function canTest(f: Flow | null): string | null {
 /**
  * The prompt of a retake: the screenshots again for a ticket in Ship. The code is final. The plan can
  * differ from it, because the developer changed the code on purpose after the plan was made. The
- * agent changes no file and judges nothing: it only takes the screenshots.
+ * agent changes no file. It still judges every screenshot against its requirement: a failure that it
+ * sees is reported, and the board never turns it into a pass.
  */
 export function retakePrompt(
   t: Ticket,
@@ -153,7 +154,7 @@ export function retakePrompt(
     '# Rules',
     '- Do not change any file of the repository. Do not fix, format or refactor anything. You have no Edit tool.',
     '- The only file that you may write is .playwright-cli/mock.js, for fake API answers in this browser.',
-    '- Do not judge the requirements. Only take the screenshots again, of the code as it is now.',
+    '- Take the screenshots again, of the code as it is now. Judge every screenshot against its requirement. Never report a pass for a screenshot that shows a failure.',
     '',
     '# Screenshot sets to take again',
     'Use the same names. Show the same part of the page as before.',
@@ -183,30 +184,62 @@ export function retakePrompt(
     `- Shell commands that you may run, one for each call: ${env.commands.join('; ')}. Anything else is refused.`,
     '',
     '# Your answer',
-    'For each requirement above, give its id and the names of the sets that you took in `shots`.',
-    'Set ok to true and data to real. Leave the other fields empty. The board ignores them:',
-    'it keeps the earlier results and replaces only the screenshots.'
+    'For each requirement above, give its id, the names of the sets that you took in `shots`, and `data` real.',
+    'Write in `seen` what the screenshots show, compared with the requirement. A requirement with an empty `seen` does not pass.',
+    'Set ok to true only when you viewed the screenshots and they show the requirement working. Otherwise set ok to false',
+    'and fill `expected` and `found`, each one plain sentence. Leave the other fields empty.',
+    'The board keeps the earlier results, except that a failure that you report replaces a pass.'
   ].join('\n');
 }
 
-/** A retake replaces the screenshots of the requirements that had some. Every other result stays. */
+/**
+ * A retake replaces the screenshots of the requirements that had some. Every other result stays. The
+ * agent's judgment can only lower a result: a pass needs a `seen` text, and a failure that the agent
+ * reports is recorded and raised as a problem. A retake never turns a failure into a pass.
+ */
 export function applyRetake(
   f: Flow,
   r: TestResult,
   shotFiles: { files: string[]; sizes: string[] } | null = null
 ): Flow {
   const evidence = { ...f.evidence };
+  const failed: string[] = [];
   for (const x of r.requirements) {
     const before = evidence[x.id];
-    if (!before || !x.shots.length) {
+    if (!before) {
       continue;
     }
+    const judged = x.ok && !!x.seen.trim();
+    if (!x.shots.length && judged) {
+      continue;
+    }
+    const shots = x.shots.length
+      ? shotFiles
+        ? expandShots(x.shots, shotFiles.files, shotFiles.sizes)
+        : x.shots
+      : before.shots;
+    if (judged) {
+      evidence[x.id] = { ...before, ...(shots ? { shots } : {}), seen: x.seen };
+      continue;
+    }
+    const { gap: _g, ...rest } = before;
+    void _g;
+    failed.push(x.id);
     evidence[x.id] = {
-      ...before,
-      shots: shotFiles ? expandShots(x.shots, shotFiles.files, shotFiles.sizes) : x.shots
+      ...rest,
+      ok: false,
+      ...(shots ? { shots } : {}),
+      ...(x.seen.trim() ? { seen: x.seen } : {}),
+      expected: x.expected || before.expected || '',
+      found:
+        x.found ||
+        (x.ok
+          ? 'The retake did not say what the screenshots show, so it cannot count as a pass.'
+          : before.found || 'The retake reported a failure and gave no reason.'),
+      ...(x.note ? { note: x.note } : {})
     };
   }
-  return { ...f, evidence };
+  return { ...f, evidence, ...(failed.length ? { need: testNeed(f, evidence) } : {}) };
 }
 
 /**
@@ -253,6 +286,11 @@ function shotRules(env: TestEnv) {
     '  (a map fit to an element, a layout measured once), so a resized shot shows the result of the old size.',
     `  For such a requirement, for each size (${sizes}): resize the browser, do the steps at that size, then`,
     '  take the set with --here, which shoots only the current size.',
+    '- A shot of another action is not evidence. Do the action that the requirement names (Back, Forward, a click,',
+    '  a reload) in the browser, then take the set. A requirement about Back needs a shot taken after Back.',
+    '- When the requirement is about where something is on screen (centered, in view, framed, zoom), judge it from',
+    '  the shot: the whole element is inside the visible map area, and its center is near the center of that area.',
+    '  An element that is cut off, off-center or larger than the view fails, also when it is selected and open.',
     '- A shot is evidence only when it shows the state that the requirement is about: the element open and',
     '  selected, the map showing that element, the data loaded. A blank or half-loaded map, a loading state or a',
     '  page with nothing selected is not evidence: wait, or do the steps again, and take the set again.'

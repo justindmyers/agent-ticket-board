@@ -244,7 +244,7 @@ export const STAGE_SPECS: Record<StageId, StageSpec> = {
       const out = f.worktree
         ? markStaleShots(result, shotTimes(result), lastChangedFile(f.worktree))
         : result;
-      if (!retake) {
+      if (!retake || out.need) {
         return out;
       }
       // Only the evidence is new. The decision to approve the tested change is not asked again:
