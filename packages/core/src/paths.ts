@@ -21,3 +21,5 @@ export const TICKETS_DIR = join(HOME, 'tickets');
 export const PLUGIN_DIR = join(HOME, 'plugin');
 /** The node and the CLI that `pnpm install-local` installed. */
 export const ENV_FILE = join(HOME, 'bin', 'env.json');
+/** A chat that one VS Code window hands to another. A file, because windows do not see each other's global state. */
+export const PENDING_CHAT_FILE = join(HOME, 'pending-chat.json');
