@@ -120,7 +120,8 @@ function screenshots(f: Flow, worktree: string) {
   const attach: PrPlan['attach'] = pickShots(sets).map((p, i) => ({
     path: p.path,
     name: `${i + 1}-${basename(p.path)}`,
-    alt: p.alt
+    alt: p.alt,
+    ...(p.size ? { title: p.title, theme: p.theme, size: p.size } : {})
   }));
   const held = failing
     ? `${failing} failing requirement${failing === 1 ? ' has' : 's have'} no screenshots here: a screenshot of a failure is not evidence that it works.`
@@ -134,7 +135,11 @@ function screenshots(f: Flow, worktree: string) {
   return {
     attach,
     checks,
-    shots: attach.map((a) => ({ ref: `./${a.name}`, alt: a.alt })),
+    shots: attach.map(({ name, alt, title, theme, size }) => ({
+      ref: `./${name}`,
+      alt,
+      ...(size ? { title, theme, size } : {})
+    })),
     note,
     stale: stale.size > 0
   };

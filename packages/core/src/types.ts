@@ -81,7 +81,15 @@ export type PrPlan = {
   base: string;
   head: string;
   /** The screenshots that go to GitHub with the body. `name` is how the body refers to the file. */
-  attach: { path: string; name: string; alt: string }[];
+  attach: {
+    path: string;
+    name: string;
+    alt: string;
+    /** Set for a screenshot of a view at a size: the body puts it in a table. */
+    title?: string;
+    theme?: string;
+    size?: 'laptop' | 'ultrawide' | 'mobile';
+  }[];
   /** How many commits the pull request holds. */
   commits: number;
   at: string;

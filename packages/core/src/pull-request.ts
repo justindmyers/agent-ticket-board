@@ -121,7 +121,17 @@ export type BodyFacts = {
   /** Each requirement with its result. */
   checks: { text: string; ok: boolean; data?: 'real' | 'fake' | 'none' }[];
   /** A few screenshots, one for each view. They go under the list, not under each requirement. */
-  shots: { ref: string; alt: string }[];
+  shots: PrShot[];
+};
+
+/** A screenshot in the body. With a `size`, it goes in a table of its view and theme. */
+export type PrShot = {
+  ref: string;
+  alt: string;
+  /** The requirement text the view belongs to, and the theme: they head the table. */
+  title?: string;
+  theme?: string;
+  size?: 'laptop' | 'ultrawide' | 'mobile';
 };
 
 /** The most screenshots on a pull request. A reviewer needs the views, not every size of each. */
@@ -133,6 +143,8 @@ const SHOT_NAME = /^(.*)-(light|dark)-(\d+)x\d+(\.\w+)$/;
 export const sizeOf = (width: number) =>
   width >= 2000 ? 'ultrawide' : width <= 500 ? 'mobile' : 'laptop';
 
+export type PickedShot = { path: string; alt: string } & Pick<PrShot, 'title' | 'theme' | 'size'>;
+
 /**
  * The screenshots for the pull request: the first view of each requirement, once, at the three
  * sizes (laptop, ultrawide, mobile), each in the light and the dark theme. A view that many requirements show counts
@@ -141,8 +153,8 @@ export const sizeOf = (width: number) =>
 export function pickShots(
   sets: { text: string; shots: string[] }[],
   max = MAX_SHOTS
-): { path: string; alt: string }[] {
-  const out: { path: string; alt: string }[] = [];
+): PickedShot[] {
+  const out: PickedShot[] = [];
   const seen = new Set<string>();
   for (const s of sets) {
     const first = s.shots[0];
@@ -155,7 +167,11 @@ export function pickShots(
     for (const p of mine) {
       const m = SHOT_NAME.exec(p);
       const size = m ? ` (${sizeOf(Number(m[3]))}, ${m[2]})` : '';
-      out.push({ path: p, alt: `${s.text.slice(0, 100 - size.length)}${size}` });
+      out.push({
+        path: p,
+        alt: `${s.text.slice(0, 100 - size.length)}${size}`,
+        ...(m ? { title: s.text, theme: m[2]!, size: sizeOf(Number(m[3])) } : {})
+      });
     }
   }
   return out;
@@ -193,6 +209,65 @@ function types(x: BodyFacts, body: string) {
     .join('\n');
 }
 
+const SIZES: { size: NonNullable<PrShot['size']>; label: string }[] = [
+  { size: 'laptop', label: 'Laptop' },
+  { size: 'ultrawide', label: 'Ultrawide' },
+  { size: 'mobile', label: 'Mobile' }
+];
+
+const image = (s: PrShot) => `![${s.alt.replace(/[|\n]/g, ' ')}](${s.ref})`;
+
+/**
+ * The screenshots as Markdown. The ones with a size go in one table for each view: one column for
+ * each size and one row for each theme, so that many screenshots stay short. A screenshot without
+ * a size is an image.
+ */
+function shotMarkdown(shots: PrShot[]): string {
+  const blocks: (string | PrShot[])[] = [];
+  const tables = new Map<string, PrShot[]>();
+  for (const s of shots) {
+    if (!s.size) {
+      blocks.push(image(s));
+      continue;
+    }
+    const key = s.title ?? '';
+    const group = tables.get(key);
+    if (group) {
+      group.push(s);
+    } else {
+      const fresh = [s];
+      tables.set(key, fresh);
+      blocks.push(fresh);
+    }
+  }
+  return blocks
+    .map((b) => {
+      if (typeof b === 'string') {
+        return b;
+      }
+      const cols = SIZES.filter((c) => b.some((g) => g.size === c.size));
+      const themes = [...new Set(b.map((g) => g.theme ?? ''))];
+      const label = (t: string) => (t ? t.charAt(0).toUpperCase() + t.slice(1) : '');
+      const rows = themes.map((t) => {
+        const cells = cols.map((c) => {
+          const shot = b.find((g) => g.size === c.size && (g.theme ?? '') === t);
+          return shot ? image(shot) : '';
+        });
+        return `| ${[label(t), ...cells].join(' | ')} |`;
+      });
+      const title = b[0]!.title?.trim().replace(/[|\n]/g, ' ');
+      return [
+        title ? `**${title}**\n` : '',
+        `|  | ${cols.map((c) => c.label).join(' | ')} |`,
+        `| :-: | ${cols.map(() => ':-------:').join(' | ')} |`,
+        ...rows
+      ]
+        .join('\n')
+        .trimStart();
+    })
+    .join('\n\n');
+}
+
 function validation(x: BodyFacts) {
   const list = x.checks
     .map(
@@ -200,7 +275,7 @@ function validation(x: BodyFacts) {
         `- [${c.ok ? 'x' : ' '}] ${c.text}${c.data === 'fake' ? ' (tested with mocked data)' : ''}`
     )
     .join('\n');
-  const shots = x.shots.map((s) => `![${s.alt}](${s.ref})`).join('\n\n');
+  const shots = shotMarkdown(x.shots);
   return [list, shots].filter(Boolean).join('\n\n');
 }
 

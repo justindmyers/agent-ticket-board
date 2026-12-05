@@ -171,6 +171,56 @@ describe('prBody', () => {
       'mocked data)\n\n![The list](./1-list.png)\n\n![The details](./2-details.png)'
     );
   });
+  it('puts the sized screenshots of a view in one table, a row for each theme', () => {
+    const body = prBody(
+      TEMPLATE,
+      facts({
+        shots: [
+          {
+            ref: './1-a.png',
+            alt: 'List (laptop, light)',
+            title: 'The list',
+            theme: 'light',
+            size: 'laptop'
+          },
+          {
+            ref: './2-a.png',
+            alt: 'List (ultrawide, light)',
+            title: 'The list',
+            theme: 'light',
+            size: 'ultrawide'
+          },
+          {
+            ref: './3-a.png',
+            alt: 'List (mobile, light)',
+            title: 'The list',
+            theme: 'light',
+            size: 'mobile'
+          },
+          {
+            ref: './4-a.png',
+            alt: 'List (laptop, dark)',
+            title: 'The list',
+            theme: 'dark',
+            size: 'laptop'
+          },
+          {
+            ref: './5-a.png',
+            alt: 'List (mobile, dark)',
+            title: 'The list',
+            theme: 'dark',
+            size: 'mobile'
+          }
+        ]
+      })
+    );
+    expect(body).toContain(
+      '**The list**\n\n|  | Laptop | Ultrawide | Mobile |\n| :-: | :-------: | :-------: | :-------: |\n' +
+        '| Light | ![List (laptop, light)](./1-a.png) | ![List (ultrawide, light)](./2-a.png) | ![List (mobile, light)](./3-a.png) |\n' +
+        '| Dark | ![List (laptop, dark)](./4-a.png) |  | ![List (mobile, dark)](./5-a.png) |'
+    );
+    expect(body.match(/\*\*The list\*\*/g)).toHaveLength(1);
+  });
   it('has no image lines when there are no screenshots', () => {
     expect(prBody(TEMPLATE, facts({ shots: [] }))).not.toContain('![');
   });
@@ -219,7 +269,10 @@ describe('pickShots', () => {
         ['dark-390x844', 'mobile, dark']
       ].map(([f, l]) => ({
         path: `/s/${set}-${f}.png`,
-        alt: `${set === 'list' ? 'R1 list' : 'R5 details'} (${l})`
+        alt: `${set === 'list' ? 'R1 list' : 'R5 details'} (${l})`,
+        title: set === 'list' ? 'R1 list' : 'R5 details',
+        theme: l.split(', ')[1]!,
+        size: l.split(', ')[0]!
       }));
     expect(picked).toEqual([...names('list'), ...names('details')]);
   });
