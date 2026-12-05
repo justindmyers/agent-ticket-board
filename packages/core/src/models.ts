@@ -1,10 +1,12 @@
+import { CONFIG } from './config';
 import { loadSettings, SETTINGS, updateSettings } from './settings';
 
 // The model of each agent run. Each stage has a default; the developer can choose another for one
 // ticket, for example Sonnet for the build of a small fix.
 
-/** The models that a developer can choose, as Claude Code aliases. */
-export const AGENT_MODELS = ['opus', 'sonnet'] as const;
+/** The models that a developer can choose. `qwen4` is the local model: its server is the
+ * `local` config section, and a run only starts while that server answers. */
+export const AGENT_MODELS = ['opus', 'sonnet', 'qwen4'] as const;
 export type AgentModel = (typeof AGENT_MODELS)[number];
 
 /** The agent runs of the board. A fix of review findings uses the model of Code review. */
@@ -75,8 +77,12 @@ export async function setStageModel(key: string, stage: string, model: string | 
 /** The models section of a ticket page, the same in every client. */
 export async function modelPanel(key: string) {
   await loadSettings();
+  // The local model is offered only once its server is configured: a dead option is a trap.
+  const options = AGENT_MODELS.filter(
+    (m) => m !== 'qwen4' || (CONFIG.local.baseUrl !== null && CONFIG.local.model !== null)
+  );
   return {
-    options: [...AGENT_MODELS],
+    options,
     stages: CHOOSABLE_STAGES.map((s) => ({
       id: s.id,
       label: s.label,

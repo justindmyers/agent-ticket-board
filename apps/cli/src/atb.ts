@@ -72,7 +72,7 @@ const USAGE = `usage:
   atb move <KEY> <STATUS> [--approved]   a Jira move by the agent, or one that the developer approved
   atb agent-may-move <KEY> on|off        the developer's permission for one ticket
   atb after-merge <KEY> <STATUS>|default the status for this ticket after its merge
-  atb model <KEY> <STAGE> opus|sonnet|default   the model of a stage's runs for one ticket
+  atb model <KEY> <STAGE> opus|sonnet|qwen4|default   the model of a stage's runs for one ticket
   atb adopt <KEY> [--stage=<stage>]      take over the local work for a ticket (agent record only)
   atb ignore <KEY>                       hide the local branch for a ticket
   atb detect [--repo=<path>] [--only=tracker|repo]   proposed config values; writes nothing

@@ -228,6 +228,32 @@ async function waitFor(check: () => Promise<boolean>, ms: number) {
   return false;
 }
 
+/** The local model runs against the developer's own server, not the Anthropic API. Refuse to queue
+ * a run until that server is configured and answering, so the failure is a clear message, not a
+ * stream of connection errors. */
+async function localModelReady(): Promise<void> {
+  const { baseUrl, model } = CONFIG.local;
+  if (!baseUrl || !model) {
+    throw new Error(
+      'The local model (qwen4) is not configured. Set its server in the local config section, then try again.'
+    );
+  }
+  let up = false;
+  try {
+    const res = await fetch(`${baseUrl.replace(/\/$/, '')}/v1/models`, {
+      signal: AbortSignal.timeout(3000)
+    });
+    up = res.ok;
+  } catch {
+    // A server that does not answer leaves `up` false.
+  }
+  if (!up) {
+    throw new Error(
+      `The local model server at ${baseUrl} is not answering. Start it, then try again.`
+    );
+  }
+}
+
 type ShellResult = { code: number; out: string };
 
 export class Runs {
@@ -688,6 +714,9 @@ export class Runs {
     }
     // The developer may have chosen another model for this ticket's stage.
     const model = await modelFor(key, stage);
+    if (model === 'qwen4') {
+      await localModelReady();
+    }
     const ac = new AbortController();
     this.active.set(key, ac);
     const id = `${this.now().replace(/[:.]/g, '-')}-${stage}`;
@@ -1080,9 +1109,12 @@ export class Runs {
         : {};
     // A retake of the screenshots, for a ticket in Ship: no tool edits the code.
     const retake = spec.stage === 'testing' && retakesShots(FLOWS[key] ?? null);
+    // qwen4 is the local model: start() checked its server, and here the CLI is pointed at it.
+    const chosen = FLOWS[key]?.run?.model ?? spec.model;
+    const local = chosen === 'qwen4';
     return {
       cwd,
-      model: FLOWS[key]?.run?.model ?? spec.model,
+      model: local ? (CONFIG.local.model ?? chosen) : chosen,
       tools: retake ? RETAKE_TOOLS : spec.tools,
       // Testing allows the exact screenshot command that its prompt gives the agent.
       allowedTools: retake
@@ -1096,16 +1128,45 @@ export class Runs {
       settingSources: ['project'],
       // Claude Code loads the main checkout's memory index by itself in a worktree, and the prompt has it
       // already (filtered): no second copy. The default output style: no teaching notes in an unattended run.
-      settings: { autoMemoryEnabled: false, outputStyle: 'default' },
+      // The local model's template rejects the default effort, so a level it accepts is pinned here.
+      settings: {
+        autoMemoryEnabled: false,
+        outputStyle: 'default',
+        ...(local ? { effortLevel: CONFIG.local.effort } : {})
+      },
       strictMcpConfig: true,
       plugins: [{ type: 'local', path: this.d.plugin }],
-      ...(spec.agents ? { agents: spec.agents } : {}),
+      // Sub-agents follow the local model too, so a review does not call the Anthropic API.
+      ...(spec.agents
+        ? {
+            agents: local
+              ? Object.fromEntries(
+                  Object.entries(spec.agents).map(([name, a]) => [
+                    name,
+                    { ...a, model: CONFIG.local.model ?? a.model }
+                  ])
+                )
+              : spec.agents
+          }
+        : {}),
       outputFormat: { type: 'json_schema', schema: spec.schema(FLOWS[key]!) },
-      maxBudgetUsd: spec.budgetUsd,
+      // A budget guards the Anthropic wallet; a local run has none, and the CLI's cost figures for a
+      // local model are invented, so they must not trip one.
+      maxBudgetUsd: local ? undefined : spec.budgetUsd,
       abortController: ac,
       pathToClaudeCodeExecutable: this.d.claude,
       // A service started from an editor can miss the shell PATH: add the usual tool folders for gh and acli.
-      env: { ...process.env, PATH: toolPath(process.env.PATH) },
+      // For the local model, the CLI is pointed at the developer's own Anthropic-compatible server.
+      env: {
+        ...process.env,
+        PATH: toolPath(process.env.PATH),
+        ...(local
+          ? {
+              ANTHROPIC_BASE_URL: CONFIG.local.baseUrl ?? '',
+              ANTHROPIC_AUTH_TOKEN: '***'
+            }
+          : {})
+      },
       ...board,
       spawnClaudeCodeProcess: (o) => {
         const child = this.d.processes.spawn(
@@ -1123,7 +1184,8 @@ export class Runs {
   }
 
   private async result(key: string, spec: StageSpec, m: Extract<SDKMessage, { type: 'result' }>) {
-    const cost = m.total_cost_usd;
+    // The CLI prices a model it does not know with invented figures; a local run costs nothing.
+    const cost = FLOWS[key]?.run?.model === 'qwen4' ? 0 : m.total_cost_usd;
     const log = this.logs.get(key);
     await log?.output(m.subtype === 'success' ? m.structured_output : null);
     await log?.summary({

@@ -3,10 +3,17 @@ import type { FieldKind } from './field-text';
 
 export type { FieldKind };
 
-export type ConfigField = { key: string; label: string; help: string; kind: FieldKind };
+export type ConfigField = {
+  key: string;
+  label: string;
+  help: string;
+  kind: FieldKind;
+  /** The values a choice field accepts. */
+  choices?: string[];
+};
 
 export type ConfigSection = {
-  id: 'tracker' | 'repo' | 'app';
+  id: 'tracker' | 'repo' | 'app' | 'local';
   title: string;
   fields: ConfigField[];
 };
@@ -203,6 +210,31 @@ export const CONFIG_SECTIONS: ConfigSection[] = [
         kind: 'list'
       }
     ]
+  },
+  {
+    id: 'local',
+    title: 'Local model',
+    fields: [
+      {
+        key: 'local.baseUrl',
+        label: 'Server address',
+        help: 'A local server that speaks the Anthropic API, like http://127.0.0.1:8081. Empty means the local model is not offered.',
+        kind: 'optionalText'
+      },
+      {
+        key: 'local.model',
+        label: 'Model name',
+        help: 'The name the server serves, like qwen4-35b-a3b. Empty means the local model is not offered.',
+        kind: 'optionalText'
+      },
+      {
+        key: 'local.effort',
+        label: 'Reasoning effort',
+        help: 'How much the local model thinks. The level the CLI would send is not one the model accepts, so the board pins one: low, high, or xhigh.',
+        kind: 'choice',
+        choices: ['low', 'high', 'xhigh']
+      }
+    ]
   }
 ];
 
@@ -220,7 +252,7 @@ const isRule = (v: unknown) => {
   );
 };
 
-const CHECKS: Record<FieldKind, [(v: unknown) => boolean, string]> = {
+const CHECKS: Record<Exclude<FieldKind, 'choice'>, [(v: unknown) => boolean, string]> = {
   text: [(v) => typeof v === 'string', 'must be text'],
   optionalText: [(v) => typeof v === 'string' || v === null, 'must be text or empty'],
   list: [
@@ -239,6 +271,12 @@ const CHECKS: Record<FieldKind, [(v: unknown) => boolean, string]> = {
 };
 
 export function checkValue(field: ConfigField, value: unknown): string | null {
+  if (field.kind === 'choice') {
+    const allowed = field.choices ?? [];
+    return allowed.includes(value as string)
+      ? null
+      : `${field.label} must be one of: ${allowed.join(', ')}`;
+  }
   const [ok, message] = CHECKS[field.kind];
   return ok(value) ? null : `${field.label} ${message}`;
 }

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { CONFIG } from './config';
 import { modelFor, modelOf, modelPanel, setStageModel, STAGE_MODELS } from './models';
 import { loadSettings, SETTINGS } from './settings';
 
@@ -32,6 +33,17 @@ describe('agent models', () => {
   it('refuses a stage or a model that does not exist', async () => {
     await expect(setStageModel('PROJ-5', 'ship', 'opus')).rejects.toThrow(/Unknown stage/);
     await expect(setStageModel('PROJ-5', 'development', 'gpt')).rejects.toThrow(/Unknown model/);
+  });
+
+  it('offers the local model only once its server is configured', async () => {
+    await loadSettings();
+    const before = { ...CONFIG.local };
+    expect((await modelPanel('PROJ-8')).options).toEqual(['opus', 'sonnet']);
+    CONFIG.local = { baseUrl: 'http://127.0.0.1:8081', model: 'qwen4-35b-a3b', effort: 'high' };
+    expect((await modelPanel('PROJ-8')).options).toEqual(['opus', 'sonnet', 'qwen4']);
+    await setStageModel('PROJ-8', 'development', 'qwen4');
+    expect(await modelFor('PROJ-8', 'development')).toBe('qwen4');
+    CONFIG.local = before;
   });
 
   it('shows each stage with its default and the choice', async () => {

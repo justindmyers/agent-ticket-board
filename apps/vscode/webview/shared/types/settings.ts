@@ -10,7 +10,7 @@ export type SettingsField = {
   proposal?: { text: string; source: string; confidence: Confidence; same: boolean };
 };
 
-export type SectionId = 'tracker' | 'repo' | 'app';
+export type SectionId = 'tracker' | 'repo' | 'app' | 'local';
 
 export type SettingsSection = { id: SectionId; title: string; fields: SettingsField[] };
 

@@ -103,7 +103,8 @@ Build:
 ## M4: Workflow settings
 
 - [ ] Settings page for the workflow: the skill, model and checkpoint for each step.
-- [x] The model of each stage for one ticket: the Agent models section, or `atb model <KEY> <STAGE> opus|sonnet|default`.
+- [x] The model of each stage for one ticket: the Agent models section, or `atb model <KEY> <STAGE> opus|sonnet|qwen4|default`.
+- [x] A local model (`qwen4`) beside opus and sonnet. Its server and name are in the Local model section of Settings. The board shows it only when both are set.
 - [ ] Choose the default skills for each step. Review each skill first.
 - [ ] Pre-plan for tickets that are not started.
 - [ ] Drift check: find a ticket that changed after the developer approved the plan.

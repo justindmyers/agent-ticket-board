@@ -55,6 +55,15 @@ export type Config = {
     /** The screenshot sizes, like 1400x900. Each is taken in light and in dark. */
     shotSizes: string[];
   };
+  /** A local model the developer serves themselves: an option next to opus and sonnet. */
+  local: {
+    /** Base URL of an Anthropic-compatible local server, like http://127.0.0.1:8081. */
+    baseUrl: string | null;
+    /** The model name the server serves, like qwen4-35b-a3b. */
+    model: string | null;
+    /** The reasoning effort the local model's template accepts. Its default, medium, is not one. */
+    effort: 'low' | 'high' | 'xhigh';
+  };
 };
 
 export const DEFAULTS: Config = {
@@ -93,6 +102,11 @@ export const DEFAULTS: Config = {
     loginCheck: null,
     themeKey: null,
     shotSizes: ['1400x900', '3440x1440', '390x844']
+  },
+  local: {
+    baseUrl: null,
+    model: null,
+    effort: 'high'
   }
 };
 
@@ -109,6 +123,7 @@ export async function loadConfig(): Promise<Config> {
   CONFIG.tracker = { ...DEFAULTS.tracker, ...file.tracker };
   CONFIG.repo = { ...DEFAULTS.repo, ...file.repo, path: expand(file.repo?.path ?? null) };
   CONFIG.app = { ...DEFAULTS.app, ...file.app };
+  CONFIG.local = { ...DEFAULTS.local, ...file.local };
   return CONFIG;
 }
 

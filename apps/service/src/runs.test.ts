@@ -127,6 +127,46 @@ describe('Runs.plan', () => {
     expect(again.calls[0]!.options).toMatchObject({ model: 'sonnet' });
   });
 
+  it('runs the local qwen4 model against its server, and refuses when the server is down', async () => {
+    const before = { ...CONFIG.local };
+    // A stand-in for the local server: it only has to answer /v1/models.
+    const server = createServer((_q, res) => {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ data: [] }));
+    });
+    await new Promise<void>((res) => server.listen(0, '127.0.0.1', res));
+    const port = (server.address() as { port: number }).port;
+    try {
+      CONFIG.local = {
+        baseUrl: `http://127.0.0.1:${port}`,
+        model: 'qwen4-35b-a3b',
+        effort: 'high'
+      };
+      await setStageModel('PROJ-42', 'planning', 'qwen4');
+      const { query, calls } = fakeQuery([init, success(plan)]);
+      const { r } = runs(query);
+      await r.plan('PROJ-42');
+      await idle(r);
+      const o = calls[0]!.options!;
+      expect(o.model).toBe('qwen4-35b-a3b');
+      expect(o.env?.ANTHROPIC_BASE_URL).toBe(`http://127.0.0.1:${port}`);
+      expect(o.settings).toMatchObject({ effortLevel: 'high' });
+      expect(o.maxBudgetUsd).toBeUndefined();
+      // The record keeps the choice, and the invented cost of a local model is nothing.
+      expect((await loadFlow('PROJ-42'))?.run).toMatchObject({ model: 'qwen4', cost: 0 });
+
+      // The server down: the run is refused before it is queued, with a clear message.
+      // Nothing listens on port 1 (a privileged port), so the check fails fast.
+      CONFIG.local = { ...CONFIG.local, baseUrl: 'http://127.0.0.1:1' };
+      await setStageModel('PROJ-43', 'planning', 'qwen4');
+      const down = runs(fakeQuery([init, success(plan)]).query).r;
+      await expect(down.plan('PROJ-43')).rejects.toThrow(/not answering/);
+    } finally {
+      CONFIG.local = before;
+      server.close();
+    }
+  });
+
   it('runs a read-only, isolated session and writes the plan for approval', async () => {
     const { query, calls } = fakeQuery([init, success(plan)]);
     const { r, changed } = runs(query);

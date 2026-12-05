@@ -15,7 +15,8 @@ describe('formatValue and parseValue', () => {
     ['list', ['To Do', 'In Progress'], 'To Do, In Progress'],
     ['port', 3000, '3000'],
     ['portRange', [3001, 3005], '3001-3005'],
-    ['rules', RULES, '^hotfix/ => ask me; ^infra/ => Done']
+    ['rules', RULES, '^hotfix/ => ask me; ^infra/ => Done'],
+    ['choice', 'high', 'high']
   ])('turns a %s value into text and back', (kind, value, text) => {
     expect(formatValue(kind, value)).toBe(text);
     expect(parseValue(kind, text)).toEqual(value);
@@ -54,5 +55,14 @@ describe('the rules check', () => {
   it('refuses a branch pattern that is not a regular expression', () => {
     expect(checkValue(rules, [{ branch: '^(release', to: null }])).toMatch(/regular expression/);
     expect(checkValue(rules, [{ branch: '^release/', to: 'Done' }])).toBeNull();
+  });
+});
+
+describe('the choice check', () => {
+  const effort = CONFIG_FIELDS.find((f) => f.key === 'local.effort')!;
+
+  it('accepts only the values the field lists', () => {
+    expect(checkValue(effort, 'high')).toBeNull();
+    expect(checkValue(effort, 'medium')).toMatch(/must be one of: low, high, xhigh/);
   });
 });

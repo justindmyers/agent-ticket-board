@@ -1,6 +1,7 @@
 // The text form of each config value. No imports: the Claude Code plugin gets a verbatim copy.
 
-export type FieldKind = 'text' | 'optionalText' | 'list' | 'port' | 'portRange' | 'rules';
+export type FieldKind =
+  'text' | 'optionalText' | 'list' | 'port' | 'portRange' | 'rules' | 'choice';
 
 type Rule = { branch: string; to: string | null };
 
@@ -24,7 +25,8 @@ const FORMAT: Record<FieldKind, (v: unknown) => string> = {
   list: (v) => (v as string[]).join(', '),
   port: (v) => String(v),
   portRange: (v) => (v as number[]).join('-'),
-  rules: (v) => (v as Rule[]).map(formatRule).join('; ')
+  rules: (v) => (v as Rule[]).map(formatRule).join('; '),
+  choice: (v) => String(v ?? '')
 };
 
 const PARSE: Record<FieldKind, (t: string) => unknown> = {
@@ -44,7 +46,8 @@ const PARSE: Record<FieldKind, (t: string) => unknown> = {
     t
       .split(';')
       .map(parseRule)
-      .filter((r): r is Rule => r !== null)
+      .filter((r): r is Rule => r !== null),
+  choice: (t) => t.trim()
 };
 
 const isRegExp = (pattern: string) => {
