@@ -1,8 +1,11 @@
+import { existsSync, readdirSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import {
   applyHandback,
   chatPrompt,
+  designBrief,
+  designChatPrompt,
   handoffText,
   type Flow,
   type Ticket
@@ -42,4 +45,71 @@ export function handback(f: Flow | null, body: unknown, at: string) {
   }
   const b = (body ?? {}) as { summary?: unknown; replan?: unknown };
   return applyHandback(f, String(b.summary ?? ''), b.replan === true, at);
+}
+
+/** The files of a folder and its subfolders, relative to it. A mockup's runtime scripts are left out. */
+function filesIn(dir: string): string[] {
+  if (!existsSync(dir)) {
+    return [];
+  }
+  const out: string[] = [];
+  const walk = (d: string) => {
+    for (const e of readdirSync(d, { withFileTypes: true })) {
+      if (e.name.startsWith('.') || e.name === 'vendor' || e.name === 'node_modules') {
+        continue;
+      }
+      const p = join(d, e.name);
+      if (e.isDirectory()) {
+        walk(p);
+      } else if (!/\.(js|mjs|map|zip)$/.test(e.name)) {
+        out.push(relative(dir, p));
+      }
+    }
+  };
+  walk(dir);
+  return out.sort();
+}
+
+export type DesignInput = {
+  ticket: Ticket;
+  flow: Flow | null;
+  comments: string[];
+  /** The ticket's folder in the board's home. */
+  dir: string;
+  /** The files that the ticket's work changed so far. */
+  changed: string[];
+  /** The folder to open the chat in when the ticket has no worktree: the repository. */
+  repo: string | null;
+  designSystem: string | null;
+  link: string | null;
+  /** The node and CLI command of the board. */
+  board: string;
+};
+
+/**
+ * Design in Claude: writes the design brief and returns the `/design` prompt for a new Claude Code
+ * chat, and the folder to open it in. The reference folder is made, so the developer can drop a
+ * mockup there for the next brief.
+ */
+export async function writeDesignBrief(i: DesignInput) {
+  const refDir = join(i.dir, 'design', 'reference');
+  await mkdir(refDir, { recursive: true });
+  const file = join(i.dir, 'design-brief.md');
+  await writeFile(
+    file,
+    designBrief(i.ticket, i.flow, {
+      reference: { dir: refDir, files: filesIn(refDir) },
+      changed: i.changed,
+      comments: i.comments,
+      designSystem: i.designSystem,
+      link: i.link,
+      board: i.board
+    })
+  );
+  return {
+    file,
+    prompt: designChatPrompt(i.ticket, file),
+    folder: i.flow?.worktree ?? i.repo,
+    reference: refDir
+  };
 }

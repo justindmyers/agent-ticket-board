@@ -1,6 +1,6 @@
 import type { EngineInterface } from 'claude-code';
 import { accentHex, hex, kit, type Ctx } from './kit';
-import { continueInChat } from './cli';
+import { continueInChat, designInClaude } from './cli';
 import { runActive, STAGES, spentText } from './look.gen';
 import { store } from './store';
 import { ticketAdopt } from './ticket-adopt';
@@ -87,16 +87,30 @@ export function ticketHeader($: EngineInterface, ctx: Ctx, d: Detail) {
           ]
         : []),
       ...(need ? [ticketNeed($, ctx, t, need)] : []),
-      ...(f && !runActive(f)
-        ? [
-            Button({
-              key: 'chat',
-              variant: 'secondary',
-              label: 'Continue in chat',
-              onPress: () => void continueInChat($, t.key)
-            })
-          ]
-        : []),
+      Box({
+        key: 'chat-acts',
+        flexDirection: 'row',
+        columnGap: 1,
+        flexWrap: 'wrap',
+        children: [
+          Button({
+            key: 'design',
+            variant: 'secondary',
+            label: 'Design in Claude',
+            onPress: () => void designInClaude($, t.key)
+          }),
+          ...(f && !runActive(f)
+            ? [
+                Button({
+                  key: 'chat',
+                  variant: 'secondary',
+                  label: 'Continue in chat',
+                  onPress: () => void continueInChat($, t.key)
+                })
+              ]
+            : [])
+        ]
+      }),
       Box({
         key: 'tabs',
         flexDirection: 'row',

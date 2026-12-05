@@ -157,6 +157,8 @@ export type Detail = {
   comments: { id: string; text: string; at: string; ran?: boolean }[];
   jira?: JiraInfo;
   models?: ModelInfo;
+  /** The published Claude Design artifact, when its link is saved. */
+  designUrl?: string | null;
   fresh: boolean;
 };
 

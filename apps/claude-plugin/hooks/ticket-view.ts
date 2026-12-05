@@ -41,7 +41,11 @@ export function ticketView($: EngineInterface, ctx: Ctx, key: string) {
         key: 'top',
         flexDirection: 'row',
         justifyContent: 'space-between',
-        children: [back, ...(d.jiraUrl ? [Link({ href: d.jiraUrl, label: 'Jira ↗' })] : [])]
+        children: [
+          back,
+          ...(d.designUrl ? [Link({ href: d.designUrl, label: 'Design ↗' })] : []),
+          ...(d.jiraUrl ? [Link({ href: d.jiraUrl, label: 'Jira ↗' })] : [])
+        ]
       }),
       ticketHeader($, ctx, d),
       ...(move?.key === d.ticket.key ? [ticketConfirm($, ctx, move)] : []),

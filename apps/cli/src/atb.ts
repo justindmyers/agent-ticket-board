@@ -29,6 +29,7 @@ import {
   PRS,
   setAfterMerge,
   readCache,
+  readDesignLink,
   rememberTicket,
   saveSettings,
   settingsView,
@@ -68,6 +69,8 @@ const USAGE = `usage:
   atb heavy acquire|release <OWNER>      the lock that runs heavy commands one at a time (used by the guard hook)
   atb change <KEY> <TEXT>                comment and re-plan: built work goes back to Planning for the change
   atb handoff <KEY>                      write the handoff file for a Claude Code chat; prints it and the prompt
+  atb design <KEY>                       write the design brief; prints it, the /design prompt and the folder
+  atb design-link <KEY> [URL]            save the URL of the published design; without a URL, print the saved one
   atb handback <KEY> <TEXT> [--replan]   the chat hands the ticket back: what changed, and the next step
   atb move <KEY> <STATUS> [--approved]   a Jira move by the agent, or one that the developer approved
   atb agent-may-move <KEY> on|off        the developer's permission for one ticket
@@ -145,7 +148,8 @@ async function ticket(key: string) {
     jira: await jiraPanel(key, PRS[key]),
     models: await modelPanel(key),
     sections,
-    jiraUrl: ticketUrl(key)
+    jiraUrl: ticketUrl(key),
+    designUrl: (await readDesignLink(key))?.url ?? null
   };
 }
 
@@ -355,6 +359,14 @@ async function main() {
     }
     // The hook that calls this may wait ten minutes at most.
     return out({ ok: await acquireHeavy(lock, args[1], { waitMs: 8 * 60_000 }) });
+  }
+  if (cmd === 'design' && key) {
+    const info = await ensureService(process.argv[1]!);
+    return out(await callService(info, `/tickets/${key}/design`, {}));
+  }
+  if (cmd === 'design-link' && key) {
+    const info = await ensureService(process.argv[1]!);
+    return out(await callService(info, `/tickets/${key}/design-link`, { url: args[1] }));
   }
   if (cmd === 'handoff' && key) {
     const info = await ensureService(process.argv[1]!);

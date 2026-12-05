@@ -1,4 +1,10 @@
-import { mdiArrowLeft, mdiChevronRight, mdiCommentTextOutline, mdiOpenInNew } from '@mdi/js';
+import {
+  mdiArrowLeft,
+  mdiChevronRight,
+  mdiCommentTextOutline,
+  mdiOpenInNew,
+  mdiPaletteSwatchOutline
+} from '@mdi/js';
 import { Button } from '../../shared/components/Button';
 import { Icon } from '../../shared/components/Icon';
 import type { Detail } from '../../shared/types/host';
@@ -56,6 +62,27 @@ export function TicketNav({ d, stage, act, onBack, theme }: Props) {
         >
           Jira
           <Icon path={mdiOpenInNew} size={13} />
+        </Button>
+        {d.designUrl && (
+          <Button
+            variant="ghost"
+            className="h-7 px-2"
+            onPress={() => act('openDesignUrl')}
+            help={actionHelp('openDesignUrl')}
+          >
+            Open design
+            <Icon path={mdiOpenInNew} size={13} />
+          </Button>
+        )}
+        <Button
+          variant="ghost"
+          className="h-7 px-2"
+          onPress={() => act('openDesign')}
+          help={actionHelp('openDesign')}
+          aria-label="Design in Claude: a Claude Code chat with /design and the ticket's brief"
+        >
+          <Icon path={mdiPaletteSwatchOutline} size={14} />
+          Design
         </Button>
         <Button
           variant="ghost"

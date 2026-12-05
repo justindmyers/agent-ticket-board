@@ -463,6 +463,9 @@ const HELP: Record<string, string | ((f: HelpFacts) => string)> = {
   openJira: 'Opens the ticket in Jira in your browser.',
   openChat:
     'Writes a handoff file in the worktree, and opens a Claude Code chat with a prompt that points to it. The prompt is typed in. It is not sent.',
+  openDesignUrl: 'Opens the published design of the ticket in your browser.',
+  openDesign:
+    "Writes a design brief for the ticket, and opens a Claude Code chat with /design and a pointer to it. Claude Design makes the design there with your team's design system. The prompt is typed in. It is not sent.",
   openApp: "Opens the ticket's test app in your browser.",
   stopRun:
     'Stops the running job and its processes. A push or a pull request step that already started can still finish. Check GitHub then.',

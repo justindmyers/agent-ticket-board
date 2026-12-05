@@ -54,6 +54,8 @@ export * from './memory';
 export * from './writes';
 export * from './heavy-lock';
 export * from './handoff';
+export * from './design-brief';
+export * from './design-link';
 export {
   findOutside,
   hasOutside,

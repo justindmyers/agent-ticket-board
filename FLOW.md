@@ -286,6 +286,17 @@ You can change the worktree yourself, with a terminal or a chat. The board does 
 
 Check it: `outside` is in the ticket detail from `atb ticket <KEY>`. It has `files`, `commits`, `head` and `ahead`. The record is not changed: `withOutside` edits only the copy that is shown.
 
+### Design in Claude
+
+The board runs no design agent. **Design** on the ticket (in the pane: "Design in Claude") writes a design brief and opens a Claude Code chat with `/design` and a pointer to it. Claude Design makes the design there, with your team's design system. You iterate on its canvas, then build from it in the same chat. The code that the chat changes shows as work done outside the board.
+
+- **The brief** is `tickets/<KEY>/design-brief.md`: the ticket, the plan's requirements, the files that the branch changed so far, and your comments. With `repo.designSystem` set (Settings, Repository: "Design system"), it tells `/design` to use that design system by name. It is written again each time you press Design.
+- **References.** Put a mockup (an HTML export, screenshots) in `tickets/<KEY>/design/reference/`. The brief lists its files and says that a reference wins over the ticket text. A mockup's runtime scripts are left out.
+- **Where it opens.** In the ticket's worktree, or in the repository when the ticket has none. Any stage, and before the board has a record.
+- **Claude Design's login.** `/design` needs a Claude Code session on your machine, signed in with claude.ai. If it asks, run `/design-login` once.
+
+Check it: `atb design <KEY>` prints `file`, `prompt`, `folder` and `reference`. Audit event: `design.brief`.
+
 ## 8. What the board may write
 
 ```mermaid

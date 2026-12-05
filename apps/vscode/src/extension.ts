@@ -1,7 +1,7 @@
 import { isEqual } from 'lodash-es';
 import * as vscode from 'vscode';
 import { checkPr, startRun, stopRun, watchAgents } from './agent-runs';
-import { continueInChat, openPendingChat } from './chat';
+import { continueInChat, designInClaude, openPendingChat } from './chat';
 import { existsSync } from 'node:fs';
 import {
   addComment,
@@ -24,6 +24,7 @@ import {
   moveTicket,
   PRS,
   readCache,
+  readDesignLink,
   rememberTicket,
   saveAnswer,
   saveEarlierAnswer,
@@ -267,7 +268,8 @@ async function sendTicket(key: string, cachedOnly = false) {
       outside,
       comments: await listComments(key),
       jira: await jiraPanel(key, PRS[key]),
-      models: await modelPanel(key)
+      models: await modelPanel(key),
+      designUrl: (await readDesignLink(key))?.url ?? null
     });
   };
   if (!cache) {
@@ -337,6 +339,13 @@ async function runAction(key: string, id: string) {
   if (id === 'openJira') {
     const url = ticketUrl(key);
     return url ? open(url) : undefined;
+  }
+  if (id === 'openDesignUrl') {
+    const url = (await readDesignLink(key))?.url;
+    return url ? open(url) : undefined;
+  }
+  if (id === 'openDesign') {
+    return designInClaude(key).catch((err: unknown) => showError(key, err));
   }
   if (id === 'openChat') {
     return continueInChat(key).catch((err: unknown) => showError(key, err));

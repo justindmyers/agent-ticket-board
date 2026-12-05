@@ -207,3 +207,18 @@ export async function continueInChat($: EngineInterface, key: string) {
     $.ui.toast(`${key}: ${errorText(e)}`);
   }
 }
+
+/** Design in Claude: writes the design brief and puts `/design` with a pointer to it in the prompt box. */
+export async function designInClaude($: EngineInterface, key: string) {
+  try {
+    const h = await atb<{ prompt: string }>($, ['design', key]);
+    const r = await $.prompt.fill({ text: h.prompt });
+    $.ui.toast(
+      r.isFilled
+        ? `${key}: /design and the brief are in the prompt box. Send it to start the design.`
+        : `${key}: send this prompt: ${h.prompt}`
+    );
+  } catch (e) {
+    $.ui.toast(`${key}: ${errorText(e)}`);
+  }
+}

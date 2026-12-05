@@ -47,6 +47,13 @@ export function continueInChat(key: string) {
   return working(`${key}: opening a Claude Code chat…`, () => chatFrom(`/tickets/${key}/handoff`));
 }
 
+/** The Design button: a new Claude Code chat with `/design` and the ticket's design brief. */
+export function designInClaude(key: string) {
+  return working(`${key}: writing the design brief and opening Claude Code…`, () =>
+    chatFrom(`/tickets/${key}/design`)
+  );
+}
+
 /** Asks the service for a prompt and its folder, and opens the chat there. */
 async function chatFrom(path: string) {
   const env = await readJson<{ node: string; atb: string } | null>(ENV_FILE, null);

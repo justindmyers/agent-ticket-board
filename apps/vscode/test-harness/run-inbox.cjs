@@ -343,6 +343,14 @@ function page(theme, mode, key) {
   if (kb.modelRows !== 4 || kb.model?.stage !== 'development' || kb.model?.model !== 'sonnet') {
     report.errors.push(`models: ${kb.modelRows} selects, sent ${JSON.stringify(kb.model)}`);
   }
+  // Design in Claude: the nav button sends the action.
+  await k.evaluate(() => (window.__sent.length = 0));
+  await k.getByRole('button', { name: /^Design in Claude/ }).click();
+  await k.waitForTimeout(80);
+  kb.design = await k.evaluate(() => window.__sent.find((m) => m.type === 'action'));
+  if (kb.design?.id !== 'openDesign') {
+    report.errors.push(`design: sent ${JSON.stringify(kb.design)}`);
+  }
   // Disabled buttons get no hover.
   const chat = k.locator('button:has-text("Chat")');
   await chat.hover();

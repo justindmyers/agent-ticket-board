@@ -170,4 +170,5 @@ export type Detail = {
   jira?: Jira;
   models?: Models;
   jiraUrl: string | null;
+  designUrl: string | null;
 };

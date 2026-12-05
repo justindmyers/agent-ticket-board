@@ -29,6 +29,8 @@ export type Config = {
     prTitle: string | null;
     /** The branch that a pull request targets, and that the gate merges. */
     baseBranch: string;
+    /** The Claude Design design system of the repository, by name. The design brief names it. */
+    designSystem: string | null;
     /** The pre-push checks, in order. `{changed}` and `{tests}` are lists of files. */
     checks: string[];
     /** Commands that run in the worktree before the commit plan: generators, and checks of uncommitted files. */
@@ -87,6 +89,7 @@ export const DEFAULTS: Config = {
     branch: '{type}/{key}-{slug}',
     prTitle: null,
     baseBranch: 'main',
+    designSystem: null,
     checks: [],
     beforeCommit: [],
     testMock: null,

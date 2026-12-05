@@ -126,6 +126,12 @@ export const CONFIG_SECTIONS: ConfigSection[] = [
         kind: 'text'
       },
       {
+        key: 'repo.designSystem',
+        label: 'Design system',
+        help: 'The name of the Claude Design design system that /design-sync made for this repository.',
+        kind: 'optionalText'
+      },
+      {
         key: 'repo.checks',
         label: 'Checks before a push',
         help: 'Commands, in order. {changed} is the changed files. {tests} is the changed test files.',

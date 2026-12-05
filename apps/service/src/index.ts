@@ -18,19 +18,48 @@ import {
   loadState,
   PLUGIN_DIR,
   PROCESSES_FILE,
+  readCache,
+  readDesignLink,
   rememberTicket,
   requestChange,
+  saveDesignLink,
   saveFlow,
   SERVICE_FILE,
   SERVICE_LOG,
   serviceInfo
 } from '@agent-ticket-board/core';
 import { Processes } from './processes';
-import { handback, writeHandoff } from './handoff';
+import { handback, writeDesignBrief, writeHandoff } from './handoff';
+import { changedIn } from './stages';
+
 import { Runs } from './runs';
 import { createApi } from './server';
 
 export { parseSizes, shotsLock, TestBrowser } from './browser';
+
+/** The cached ticket when it has the description: a live Jira read takes seconds. */
+async function cachedOrDetail(key: string) {
+  const c = (await readCache()).tickets.find((t) => t.key === key);
+  return c?.description !== undefined ? c : detail(key);
+}
+
+/** The files that a worktree's branch changed: its commits on the base branch, and what is not committed. */
+function branchFiles(worktree: string) {
+  const committed = (() => {
+    try {
+      return execFileSync(
+        'git',
+        ['diff', '--name-only', `origin/${CONFIG.repo.baseBranch}...HEAD`],
+        { cwd: worktree, encoding: 'utf8' }
+      )
+        .split('\n')
+        .filter(Boolean);
+    } catch {
+      return [];
+    }
+  })();
+  return [...new Set([...committed, ...changedIn(worktree)])].sort();
+}
 
 export const log = (line: string) => {
   mkdirSync(dirname(SERVICE_LOG), { recursive: true });
@@ -152,6 +181,34 @@ export async function serve() {
       });
       await audit(key!, 'service', 'chat.handoff', { file: r.file });
       return r;
+    },
+    // Design in Claude: the design brief and the `/design` prompt for a new Claude Code chat.
+    'POST /tickets/:key/design': async ({ key }) => {
+      const flow = await loadFlow(key!);
+      const r = await writeDesignBrief({
+        // The cached ticket has the description already: a live Jira read takes seconds.
+        ticket: await cachedOrDetail(key!),
+        flow,
+        comments: (await listComments(key!)).map((c) => c.text),
+        dir: join(TICKETS_DIR, key!),
+        changed: flow?.worktree ? branchFiles(flow.worktree) : [],
+        repo: CONFIG.repo.path,
+        designSystem: CONFIG.repo.designSystem,
+        link: (await readDesignLink(key!))?.url ?? null,
+        board: boardCommand()
+      });
+      await audit(key!, 'service', 'design.brief', { file: r.file });
+      return r;
+    },
+    // The published Claude Design artifact of the ticket: saved with a url, read without one.
+    'POST /tickets/:key/design-link': async ({ key }, body) => {
+      const url = (body as { url?: string } | undefined)?.url;
+      if (!url) {
+        return (await readDesignLink(key!)) ?? { url: null };
+      }
+      const link = await saveDesignLink(key!, url);
+      await audit(key!, 'service', 'design.link', { url: link.url });
+      return link;
     },
     // The chat hands the ticket back: what changed there, and the stage's next step.
     'POST /tickets/:key/handback': async ({ key }, body) => {
