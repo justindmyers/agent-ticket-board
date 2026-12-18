@@ -2,7 +2,7 @@ import { writeRows } from './writes';
 import type { EngineInterface, RenderElement } from 'claude-code';
 import { openShot } from './cli';
 import { hex, kit, type Ctx } from './kit';
-import { shotGroups, shotLabel } from './look.gen';
+import { evidenceLook, shotGroups, shotLabel } from './look.gen';
 import { runBox } from './run-box';
 import { store } from './store';
 import type { Flow } from './types';
@@ -12,7 +12,7 @@ export function stageTesting($: EngineInterface, ctx: Ctx, f: Flow) {
   const { Box, Text, Button } = ctx.els;
   const { sectionTitle, dim } = kit(ctx);
   const reqs = f.requirements ?? [];
-  const passing = reqs.filter((r) => f.evidence?.[r.id]?.ok).length;
+  const passing = reqs.filter((r) => evidenceLook(f, f.evidence?.[r.id]).label === 'Passes').length;
   const body: RenderElement[] = [
     ...runBox($, ctx, store.open ?? '', f, 'testing'),
     ...writeRows(ctx, f, 'testing')
@@ -21,7 +21,8 @@ export function stageTesting($: EngineInterface, ctx: Ctx, f: Flow) {
   body.push(
     sectionTitle('ev', 'Evidence', hex('amber'), passing + ' of ' + reqs.length),
     ...reqs.map((r) => {
-      const ev = f.evidence?.[r.id];
+      const look = evidenceLook(f, f.evidence?.[r.id]);
+      const ev = look.current ? f.evidence?.[r.id] : undefined;
       const mark = !ev ? '○ ' : ev.ok ? '✓ ' : '✗ ';
       return Box({
         key: 'ev-' + r.id,
@@ -35,7 +36,7 @@ export function stageTesting($: EngineInterface, ctx: Ctx, f: Flow) {
           ...(ev?.data
             ? [dim('    ' + { real: 'Real data', fake: 'Fake data', none: 'Test only' }[ev.data])]
             : []),
-          dim('    ' + r.check + (ev ? '' : '  ·  not tested')),
+          dim('    ' + r.check + (ev ? '' : '  ·  ' + look.label.toLowerCase())),
           ...(ev && !ev.ok
             ? (
                 [

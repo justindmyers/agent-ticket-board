@@ -291,6 +291,30 @@ export function shotGroups(shots: string[]) {
   return groups;
 }
 
+/** The result label of one requirement on the Testing tab, in every client. Only a finished test run's result shows. */
+export function evidenceLook(
+  f: { run?: { stage?: string; state?: string } } | null | undefined,
+  e: { ok: boolean } | null | undefined
+): { label: string; accent: Accent; current: boolean } {
+  const run = f?.run;
+  if (run?.stage === 'development') {
+    return { label: 'Not tested since the last build', accent: 'neutral', current: false };
+  }
+  if (run?.stage === 'testing' && run.state !== 'done') {
+    const label =
+      run.state === 'queued' || run.state === 'running'
+        ? 'Testing now'
+        : 'The last test run did not finish';
+    return { label, accent: 'neutral', current: false };
+  }
+  if (!e) {
+    return { label: 'Not tested', accent: 'neutral', current: false };
+  }
+  return e.ok
+    ? { label: 'Passes', accent: 'green', current: true }
+    : { label: 'Does not pass', accent: 'red', current: true };
+}
+
 /** What the Writes section of a ticket says, in Planning and in Testing. */
 export function writesText(stage: string, count: number) {
   if (stage === 'planning') {

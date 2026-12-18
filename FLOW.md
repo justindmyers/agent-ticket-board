@@ -192,6 +192,8 @@ Results: a requirement passes only when the agent checked every part of its chec
 
 Buttons after a test run: a failure gives "Fix and build again". Only parts that were not checked give "Check the parts that were not checked". "Test again" shows only for requirements with no evidence. A test run that changes nothing in the code or in the prompt cannot change a result, so the board does not offer one.
 
+Old results: the Testing tab shows a result only after a test run ends. After a build, each requirement shows "Not tested since the last build". While a test run runs, it shows "Testing now". When a test run stops before its end, it shows "The last test run did not finish".
+
 Decisions of the plan: the plan writes its decisions as assumptions. The build prompt gives each one under "Decisions of the plan", and the build must agree with them. Testing checks them. Before its final gate, the build compares the change with each requirement and each decision. A question that the plan decided is not a followup.
 
 Env profiles: when Settings has an env profile file and key, each block of that file that sets the key is a profile. The agent can start the app again with a profile: `atb app-profile KEY "<label>"`. The variables of the profile go to the dev command as environment, so they win over the env file. The app keeps its port, and the browser keeps its login. Use this when each organization needs its own credentials. The prompt gives the labels and never the values. It tells the agent that data from another organization is a setup problem, not a defect. Audit event: `app.profile`, with the label only.

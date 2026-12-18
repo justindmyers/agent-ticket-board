@@ -7,6 +7,7 @@ import {
   activityText,
   checkLabel,
   dryRunText,
+  evidenceLook,
   pushLinks,
   planStartable,
   runActive,
@@ -329,5 +330,38 @@ describe('actionHelp', () => {
   });
   it('has nothing for an id that it does not know', () => {
     expect(actionHelp('nope')).toBeUndefined();
+  });
+});
+
+describe('evidenceLook', () => {
+  const tested = { run: { stage: 'testing', state: 'done' } };
+  const built = { run: { stage: 'development', state: 'done' } };
+  it('shows the result of the last test run', () => {
+    expect(evidenceLook(tested, { ok: true }).label).toBe('Passes');
+    expect(evidenceLook(tested, { ok: false }).label).toBe('Does not pass');
+    expect(evidenceLook(tested, undefined).label).toBe('Not tested');
+  });
+  it('does not show an old result after a build changed the code', () => {
+    expect(evidenceLook(built, { ok: false })).toEqual({
+      label: 'Not tested since the last build',
+      accent: 'neutral',
+      current: false
+    });
+    expect(evidenceLook(built, { ok: true }).label).toBe('Not tested since the last build');
+  });
+  it('does not show an old result while a test run is going or after it stopped', () => {
+    expect(evidenceLook({ run: { stage: 'testing', state: 'running' } }, { ok: false })).toEqual({
+      label: 'Testing now',
+      accent: 'neutral',
+      current: false
+    });
+    expect(evidenceLook({ run: { stage: 'testing', state: 'stopped' } }, { ok: false }).label).toBe(
+      'The last test run did not finish'
+    );
+  });
+  it('shows the result in later stages', () => {
+    expect(
+      evidenceLook({ run: { stage: 'code-review', state: 'running' } }, { ok: true }).label
+    ).toBe('Passes');
   });
 });

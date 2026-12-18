@@ -1,5 +1,5 @@
 import { mdiFormatListChecks, mdiRobotOutline } from '@mdi/js';
-import { runActive } from '@agent-ticket-board/core/look';
+import { evidenceLook, runActive } from '@agent-ticket-board/core/look';
 import { Section } from '../../shared/components/Section';
 import type { Flow } from '../../shared/types/host';
 import type { Theme } from '../../shared/types/theme';
@@ -13,7 +13,7 @@ type Props = { f: Flow; act: Act; theme: Theme };
 
 export function TestingStage({ f, act, theme }: Props) {
   const reqs = f.requirements ?? [];
-  const passing = reqs.filter((r) => f.evidence?.[r.id]?.ok).length;
+  const passing = reqs.filter((r) => evidenceLook(f, f.evidence?.[r.id]).label === 'Passes').length;
 
   return (
     <>
@@ -33,7 +33,14 @@ export function TestingStage({ f, act, theme }: Props) {
       >
         <TicketRows>
           {reqs.map((r) => (
-            <EvidenceRow key={r.id} req={r} ev={f.evidence?.[r.id]} act={act} theme={theme} />
+            <EvidenceRow
+              key={r.id}
+              req={r}
+              ev={f.evidence?.[r.id]}
+              look={evidenceLook(f, f.evidence?.[r.id])}
+              act={act}
+              theme={theme}
+            />
           ))}
         </TicketRows>
       </Section>

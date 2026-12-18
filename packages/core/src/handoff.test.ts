@@ -50,6 +50,15 @@ describe('handoffText', () => {
     expect(h).toContain('- Narrower field please');
     expect(h).toContain('/runs/r9/messages.jsonl');
   });
+  it('does not give an old result after a build changed the code', () => {
+    const rebuilt = handoffText(
+      t as never,
+      { ...tested, run: { ...tested.run, stage: 'development' } } as never,
+      ctx
+    );
+    expect(rebuilt).toContain('- R2 (not tested since the last build): Save works');
+    expect(rebuilt).not.toContain('does not pass: Save 403');
+  });
   it('says how to use the test browser and how to hand back', () => {
     expect(h).toContain('pnpm exec playwright-cli -s=atb-PROJ-9');
     expect(h).toContain('/bin/node /bin/atb.cjs handback PROJ-9 "<what changed and why>"');

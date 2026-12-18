@@ -1,5 +1,5 @@
 import { mdSections } from './adf-md';
-import { STAGES } from './look';
+import { STAGES, evidenceLook } from './look';
 import { runActive } from './look';
 import { withoutNeed } from './changes';
 import type { Action, Flow, Ticket } from './types';
@@ -22,8 +22,9 @@ const stageLabel = (f: Flow) => STAGES.find((s) => s.id === f.stage)?.label ?? f
 
 function evidenceLabel(f: Flow, id: string) {
   const e = f.evidence?.[id];
-  if (!e) {
-    return 'not tested';
+  const look = evidenceLook(f, e);
+  if (!e || !look.current) {
+    return look.label.toLowerCase();
   }
   return e.ok ? 'passes' : `does not pass${e.note ? `: ${e.note}` : ''}`;
 }

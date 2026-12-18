@@ -1,4 +1,4 @@
-import { shotGroups } from '@agent-ticket-board/core/look';
+import { shotGroups, type evidenceLook } from '@agent-ticket-board/core/look';
 import { Pill } from '../../shared/components/Pill';
 import type { Evidence } from '../../shared/types/host';
 import type { Theme } from '../../shared/types/theme';
@@ -12,12 +12,14 @@ const DATA_LABEL = { real: 'Real data', fake: 'Fake data', none: 'Test only' } a
 type Props = {
   req: { id: string; text: string; check: string };
   ev: Evidence | undefined;
+  look: ReturnType<typeof evidenceLook>;
   act: Act;
   theme: Theme;
 };
 
 /** One requirement on the Testing tab: its result, what the agent saw, and its screenshots. */
-export function EvidenceRow({ req, ev, act, theme }: Props) {
+export function EvidenceRow({ req, ev: shown, look, act, theme }: Props) {
+  const ev = look.current ? shown : undefined;
   return (
     <TicketRow
       state={ev?.ok ? 'done' : 'todo'}
@@ -26,8 +28,8 @@ export function EvidenceRow({ req, ev, act, theme }: Props) {
       end={
         ev ? (
           <span className="flex flex-col items-end gap-1">
-            <Pill accent={ev.ok ? 'green' : 'red'} theme={theme}>
-              {ev.ok ? 'Passes' : 'Does not pass'}
+            <Pill accent={look.accent} theme={theme}>
+              {look.label}
             </Pill>
             {ev.data && (
               <Pill
@@ -39,7 +41,7 @@ export function EvidenceRow({ req, ev, act, theme }: Props) {
             )}
           </span>
         ) : (
-          <span className="text-[11px] text-muted">Not tested</span>
+          <span className="text-[11px] text-muted">{look.label}</span>
         )
       }
       sub={<span>{req.check}</span>}
