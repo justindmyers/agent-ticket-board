@@ -87,6 +87,15 @@ The board never writes comments, fields, labels or other tickets. Each status ch
 
 The coding standards are in `CLAUDE.md`.
 
+## Releases
+
+The version and the changelog come from the commit titles on `main`. A `feat` commit makes a new minor version. A `fix` or `perf` commit makes a new patch version. Before 1.0.0, a breaking change makes a new minor version.
+
+1. Push commits to `main`. The release workflow opens or updates a pull request with the title `chore(main): release X.Y.Z`. This pull request changes `CHANGELOG.md`, and the version in each `package.json` and in `plugin.json`.
+2. To make the release, merge this pull request. The workflow then adds the tag `vX.Y.Z` and the GitHub release. It also attaches `agent-ticket-board.vsix` and `atb.cjs` to the release.
+
+Do not change a version or `CHANGELOG.md` manually.
+
 ## License
 
 MIT. See `LICENSE`.
