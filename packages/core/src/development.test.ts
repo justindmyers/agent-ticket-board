@@ -76,6 +76,19 @@ describe('buildPrompt', () => {
       'Shell commands that you may run: pnpm; git status. Anything else is refused.'
     );
   });
+  it('gives the build the decisions of the plan, so it builds to what Testing checks', () => {
+    const p = buildPrompt(
+      ticket,
+      { ...planned, assumptions: ['The zone list shows only for 2 or more zones.'] },
+      []
+    );
+    expect(p).toContain('# Decisions of the plan');
+    expect(p).toContain('- The zone list shows only for 2 or more zones.');
+    expect(p).toContain('A question that the plan decided is not a followup');
+    expect(buildPrompt(ticket, { ...planned, assumptions: [] }, [])).not.toContain(
+      '# Decisions of the plan'
+    );
+  });
 });
 
 describe('BUILD_SCHEMA and parseBuild', () => {

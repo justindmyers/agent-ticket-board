@@ -134,6 +134,10 @@ export function buildPrompt(t: Ticket, f: Flow, boardComments: string[], command
     '  then the tests for the changed files. Use the commands of the repository (package.json scripts, nx targets).',
     '  If you fix something after the gate, run again only the check that failed: the board runs the type check,',
     '  lint and tests again after you finish.',
+    '- Before the final gate, compare the change with each requirement and each decision of the plan, and fix',
+    '  every difference. Testing fails a requirement that differs from the plan.',
+    '- A question that the plan decided is not a followup: build what the plan says. If you think a decision is',
+    '  wrong, build it anyway and say why in the note of the step.',
     '- If you cannot finish a step, stop at a safe point and say why in its note.',
     ...(commands.length
       ? [
@@ -153,6 +157,15 @@ export function buildPrompt(t: Ticket, f: Flow, boardComments: string[], command
       (s) =>
         `${s.n}. ${s.text} [${s.covers.join(', ')}]${s.state === 'done' ? ' (done already: skip it)' : ''}`
     ),
+    ...(f.assumptions?.length
+      ? [
+          '',
+          '# Decisions of the plan',
+          '',
+          'Build to each one. Testing checks them.',
+          ...f.assumptions.map((a) => `- ${a}`)
+        ]
+      : []),
     ...(answers.length
       ? ['', '# Answers from the developer', '', ...answers.map((x) => `- ${x.q} Answer: ${x.a}`)]
       : []),
