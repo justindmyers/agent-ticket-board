@@ -3,6 +3,9 @@ import { acceptBuild, applyBuild } from './development';
 import { shotGroups, shotSet } from './look';
 import { testDataSection } from './planning';
 import {
+  fakeMatchers,
+  fakesOfChange,
+  rejectFakedChange,
   applyRetake,
   applyTest,
   retakePrompt,
@@ -133,6 +136,30 @@ describe('the way into Testing', () => {
 });
 
 describe('testPrompt', () => {
+  it('never lets a fake answer stand in for the code under test, also in a fake API from earlier runs', () => {
+    const p = testPrompt(ticket, built, [], { ...env, mocked: true });
+    expect(p).toContain('Never fake a request that the changed code makes');
+    expect(p).toContain('Never fake an answer to make a requirement pass.');
+    expect(p).toContain('Read the file before');
+    expect(p).toContain('has data fake, never real');
+    expect(p).not.toContain('Use it.');
+    const r = retakePrompt(ticket, built, { ...env, mocked: true });
+    expect(r).toContain('Never fake a request that the changed code makes');
+  });
+
+  it('gives the env profiles and says that a profile that does not match is setup, not a defect', () => {
+    const p = testPrompt(ticket, built, [], {
+      ...env,
+      profiles: ['Main org', 'Test org'],
+      profileCommand: '/bin/node /bin/atb.cjs app-profile PROJ-7'
+    });
+    expect(p).toContain('`/bin/node /bin/atb.cjs app-profile PROJ-7 "<label>"`');
+    expect(p).toContain('Profiles: "Main org", "Test org".');
+    expect(p).toMatch(/That is setup, not a defect/);
+    expect(p).toMatch(/not-done in `unchecked`, and say which profile is missing/);
+    expect(testPrompt(ticket, built, [], env)).not.toMatch(/env profile/);
+  });
+
   it('gives the live app, the browser session, the shots command and the open steps', () => {
     const p = testPrompt(ticket, built, [], env);
     expect(p).toContain('http://localhost:3002/');
@@ -615,9 +642,9 @@ describe('a retake of the screenshots', () => {
     expect(retakePrompt(ticket, flow, env)).toContain(
       'one for each call: pnpm exec playwright-cli; /bin/atb shots.'
     );
-    expect(retakePrompt(ticket, flow, env)).not.toContain('The fake API from earlier test runs');
+    expect(retakePrompt(ticket, flow, env)).not.toContain('A fake API from earlier test runs');
     expect(retakePrompt(ticket, flow, { ...env, mocked: true })).toContain(
-      'The fake API from earlier test runs'
+      'A fake API from earlier test runs'
     );
   });
 
@@ -926,5 +953,51 @@ describe('screenshots as evidence', () => {
     );
     expect(p).toMatch(/not-done is for what you could not do, not for what you skipped/);
     expect(p).toMatch(/must fail before the fix is for Development/);
+  });
+});
+
+describe('a fake API that answers the code under test', () => {
+  const mock = `async page => {
+  await page.route('**/api/graphql', async (route) => {
+    const body = route.request().postData() || '';
+    if (body.includes('ZonesByIds')) {
+      await route.fulfill({ status: 200, body: JSON.stringify({ data: { zones: [{ name: 'North gate' }] } }) });
+      return;
+    }
+    if (route.request().method() === 'POST') { await route.continue(); return; }
+    await route.continue();
+  });
+  await page.route('**/api/sites/**', (route) => route.fulfill({ body: '[]' }));
+}`;
+
+  it('reads what the routes match on, not the data that they answer with', () => {
+    expect(fakeMatchers(mock).sort()).toEqual(
+      ['/api/graphql', '/api/sites/', 'POST', 'ZonesByIds'].sort()
+    );
+    expect(fakeMatchers(mock)).not.toContain('North gate');
+  });
+
+  it('finds the matchers that the change adds', () => {
+    expect(fakesOfChange(mock, '+const Q = gql`query ZonesByIds($ids: [ID!]) {`')).toEqual([
+      'ZonesByIds'
+    ]);
+    expect(fakesOfChange(mock, '+const label = "North gate";')).toEqual([]);
+  });
+
+  it('fails each requirement checked in the browser, with data fake, and says why', () => {
+    const f: Flow = {
+      ...built,
+      evidence: {
+        R1: { ok: true, data: 'real', shots: ['/s/R1-light.png'] },
+        R2: { ok: true, data: 'none', test: 'pnpm test a.test.ts' }
+      }
+    };
+    const out = rejectFakedChange(f, ['ZonesByIds']);
+    expect(out.evidence?.R1).toMatchObject({ ok: false, data: 'fake' });
+    expect(out.evidence?.R1?.found).toContain('"ZonesByIds"');
+    expect(out.evidence?.R2).toEqual(f.evidence!.R2);
+    expect(out.need?.kind).toBe('problem');
+    expect(out.need?.detail).toMatch(/^The fake API in .playwright-cli\/mock.js answers requests/);
+    expect(rejectFakedChange(f, [])).toBe(f);
   });
 });

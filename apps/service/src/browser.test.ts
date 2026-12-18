@@ -212,6 +212,8 @@ describe('the write guard of the test browser', () => {
       [{ method: 'PUT', path: '/api/edges/:id/update-settings', why: 'R1' }]
     );
     expect(code).toContain('unrouteAll');
+    // A fake that an earlier run put on a page of a reused browser must not answer in this run.
+    expect(code).toMatch(/for \(const p of ctx\.pages\(\)\) \{\s*await p\.unrouteAll/);
     expect(code).toContain('^http:\\/\\/localhost:3002\\/');
     expect(() => new Function(`return ${code}`)).not.toThrow();
     expect(code).toContain(writeDecision.toString());

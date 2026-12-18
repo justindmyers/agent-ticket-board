@@ -94,6 +94,9 @@ export function routesCode(appOrigin: string, keep: number[], writes: Write[]) {
   const rules = ${rules};
   const ctx = page.context();
   await ctx.unrouteAll({ behavior: 'ignoreErrors' });
+  for (const p of ctx.pages()) {
+    await p.unrouteAll({ behavior: 'ignoreErrors' });
+  }
   await ctx.route(/^http:\\/\\/localhost:(?!${ports})\\d+\\//, async (route) => {
     try {
       if (route.request().resourceType() !== 'document') {

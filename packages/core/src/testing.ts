@@ -177,10 +177,13 @@ export function retakePrompt(
     '  Wait a few seconds, reload and try again, up to 3 times.',
     ...(env.mocked
       ? [
-          '- The fake API from earlier test runs is loaded already, from .playwright-cli/mock.js. Use it.',
-          '  Do not rebuild it. When a state is missing, add it to that file, then load the file again with run-code.'
+          '- A fake API from earlier test runs is loaded already, from .playwright-cli/mock.js. Read the file before',
+          '  you test. Remove each route that the rules for fake answers forbid, then load the file again with run-code. Keep the',
+          '  other routes. When a state is missing, add it to that file, then load the file again with run-code.',
+          '  A requirement whose page uses a route of that file has data fake, never real.'
         ]
       : []),
+    ...FAKE_LIMITS,
     `- Shell commands that you may run, one for each call: ${env.commands.join('; ')}. Anything else is refused.`,
     '',
     '# Your answer',
@@ -257,6 +260,16 @@ function sessionWriteLines(lines: string[] = CONFIG.app.sessionWrites) {
       ]
     : [];
 }
+
+/** What a fake answer may stand in for. A fake that hides the code under test is not evidence. */
+export const FAKE_LIMITS = [
+  '- Rules for fake answers. A fake answer stands in only for a data state that the account does not have.',
+  '  Never fake a request that the changed code makes, or that the requirement is about: those answers are',
+  '  the result of the test. When such a request fails, is refused, or is empty where the real record has data,',
+  '  that is a finding. Do not work around it: first look for a setup cause (the organization, the login or the',
+  '  credentials that the app uses) and fix that. If it stays, set ok to false and write in `found` what the request answered.',
+  '  Never fake an answer to make a requirement pass.'
+];
 
 const RECORD_RULES = [
   '- The page must agree with its URL. After every navigation (a click that changes the URL, Back, Forward, a',
@@ -397,10 +410,13 @@ export function testPrompt(t: Ticket, f: Flow, boardComments: string[], env: Tes
     '  Wait a few seconds, reload and try again, up to 3 times, before you report the backend as broken.',
     ...(env.mocked
       ? [
-          '- The fake API from earlier test runs is loaded already, from .playwright-cli/mock.js. Use it.',
-          '  Do not rebuild it. When a state is missing, add it to that file, then load the file again with run-code.'
+          '- A fake API from earlier test runs is loaded already, from .playwright-cli/mock.js. Read the file before',
+          '  you test. Remove each route that the rules for fake answers forbid, then load the file again with run-code. Keep the',
+          '  other routes. When a state is missing, add it to that file, then load the file again with run-code.',
+          '  A requirement whose page uses a route of that file has data fake, never real.'
         ]
       : []),
+    ...FAKE_LIMITS,
     '- When the account has no data for a state, fake the API answers in this browser only: write a',
     `  route file with the Write tool to .playwright-cli/mock.js, then run \`pnpm exec playwright-cli -s=${env.session} run-code --filename .playwright-cli/mock.js\`.`,
     '  Do not put data in shell variables or heredocs: those commands are refused. Set `data` to fake for every requirement',
@@ -509,6 +525,64 @@ export function applyTest(
     writeRuns,
     review: r.summary,
     need: withDataNote(testNeed(f, evidence), evidence, f, writeRuns)
+  };
+}
+
+/** The text that the routes of a fake API file match requests on: route globs and compared strings. */
+export function fakeMatchers(mock: string): string[] {
+  const out = new Set<string>();
+  const add = (t: string) => {
+    const v = t.replace(/\*+/g, '').trim();
+    if (v.replace(/[^A-Za-z0-9]/g, '').length >= 4) {
+      out.add(v);
+    }
+  };
+  for (const m of mock.matchAll(/\broute\(\s*(['"`])([^'"`]+)\1/g)) {
+    m[2]!.split('**').forEach(add);
+  }
+  for (const m of mock.matchAll(
+    /(?:\.(?:includes|startsWith|endsWith|match|test)\(|[!=]==?)\s*(['"`])([^'"`]+)\1/g
+  )) {
+    add(m[2]!);
+  }
+  return [...out];
+}
+
+/** The matchers of a fake API that also occur in the lines that the change adds: the fake answers the code under test. */
+export function fakesOfChange(mock: string, added: string): string[] {
+  return fakeMatchers(mock).filter((m) => added.includes(m));
+}
+
+/**
+ * A fake API that answers a request of the changed code hides the result of the test. Every requirement that was
+ * checked in the browser fails, with data fake, whatever the agent reported.
+ */
+export function rejectFakedChange(f: Flow, hits: string[]): Flow {
+  if (!hits.length) {
+    return f;
+  }
+  const names = hits.map((h) => `"${h}"`).join(', ');
+  const found = `The fake API in .playwright-cli/mock.js answers requests that the changed code makes (${names}), so the browser did not show the change.`;
+  const evidence = Object.fromEntries(
+    Object.entries(f.evidence ?? {}).map(([id, e]) => [
+      id,
+      e.shots?.length
+        ? {
+            ...e,
+            ok: false,
+            data: 'fake' as const,
+            gap: undefined,
+            found,
+            note: 'Remove those routes from .playwright-cli/mock.js and test again.'
+          }
+        : e
+    ])
+  );
+  const need = testNeed(f, evidence);
+  return {
+    ...f,
+    evidence,
+    need: { ...need, detail: [found, need.detail].filter(Boolean).join(' ') }
   };
 }
 

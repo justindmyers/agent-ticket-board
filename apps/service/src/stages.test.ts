@@ -1,5 +1,9 @@
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { STAGE_SPECS } from './stages';
+import { fakedChangeOf, STAGE_SPECS } from './stages';
 
 describe('the development stage', () => {
   it('keeps the built steps of a plan revised for a change: the build makes only the new ones', () => {
@@ -51,5 +55,60 @@ describe('the code review stage', () => {
     for (const a of Object.values(spec.agents ?? {})) {
       expect(a.tools.some((t) => /^(Edit|Write)$/.test(t))).toBe(false);
     }
+  });
+});
+
+describe('fakedChangeOf', () => {
+  it('finds the fake routes that answer a request that the branch adds, and ignores tests and old code', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'atb-fake-'));
+    const git = (...a: string[]) =>
+      execFileSync('git', ['-c', 'user.email=a@example.com', '-c', 'user.name=A', ...a], {
+        cwd: dir
+      });
+    git('init', '-q');
+    writeFileSync(join(dir, 'old.ts'), 'export const OLD = "SitesList";\n');
+    git('add', '.');
+    git('commit', '-qm', 'base');
+    git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+    writeFileSync(join(dir, 'zones.ts'), 'export const Q = "query ZonesByIds";\n');
+    writeFileSync(join(dir, 'zones.test.ts'), 'const M = "CamerasByIds";\n');
+    mkdirSync(join(dir, '.playwright-cli'));
+    expect(fakedChangeOf(dir)).toEqual([]);
+    writeFileSync(
+      join(dir, '.playwright-cli', 'mock.js'),
+      "async page => { await page.route('**/gql', r => { const b = r.request().postData() || ''; if (b.includes('ZonesByIds') || b.includes('SitesList') || b.includes('CamerasByIds')) { return r.fulfill({ body: '{}' }); } return r.continue(); }); }"
+    );
+    expect(fakedChangeOf(dir)).toEqual(['ZonesByIds']);
+  });
+
+  it('also reads the route code that the run ran inline, when no fake API file exists', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'atb-fake-'));
+    const git = (...a: string[]) =>
+      execFileSync('git', ['-c', 'user.email=a@example.com', '-c', 'user.name=A', ...a], {
+        cwd: dir
+      });
+    git('init', '-q');
+    writeFileSync(join(dir, 'a.ts'), 'export {};\n');
+    git('add', '.');
+    git('commit', '-qm', 'base');
+    git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+    writeFileSync(join(dir, 'zones.ts'), 'export const Q = "query ZonesByIds";\n');
+    const messages = join(dir, 'messages.jsonl');
+    const call = (command: string) =>
+      JSON.stringify({
+        message: { content: [{ type: 'tool_use', name: 'Bash', input: { command } }] }
+      });
+    writeFileSync(
+      messages,
+      [
+        call('pnpm exec playwright-cli -s=x snapshot'),
+        'not json',
+        call(
+          `pnpm exec playwright-cli -s=x run-code "async page => { await page.route('**/gql', r => (r.request().postData() || '').includes('ZonesByIds') ? r.fulfill({ body: '{}' }) : r.continue()); }"`
+        )
+      ].join('\n')
+    );
+    expect(fakedChangeOf(dir)).toEqual([]);
+    expect(fakedChangeOf(dir, messages)).toEqual(['ZonesByIds']);
   });
 });

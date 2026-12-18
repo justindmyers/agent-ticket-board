@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   applyCommitPlan,
@@ -21,6 +21,8 @@ import {
   REVIEWERS,
   applyRetake,
   applyTest,
+  fakesOfChange,
+  rejectFakedChange,
   retakePrompt,
   markStaleShots,
   canTest,
@@ -240,9 +242,15 @@ export const STAGE_SPECS: Record<StageId, StageSpec> = {
       const retake = retakesShots(f);
       // A retake replaces the screenshots only: the earlier results and the review summary stand.
       const parsed = parseTest(output);
-      const result = retake
+      const applied = retake
         ? applyRetake(f, parsed, shotFilesOf(key))
         : applyTest(f, parsed, shotFilesOf(key));
+      const messages = f.run?.id
+        ? join(TICKETS_DIR, key, 'runs', f.run.id, 'messages.jsonl')
+        : undefined;
+      const result = f.worktree
+        ? rejectFakedChange(applied, fakedChangeOf(f.worktree, messages))
+        : applied;
       const out = f.worktree
         ? markStaleShots(result, shotTimes(result), lastChangedFile(f.worktree))
         : result;
@@ -320,6 +328,69 @@ export const STAGE_SPECS: Record<StageId, StageSpec> = {
     counts: (f) => ({ commits: f.commits?.plan.length })
   }
 };
+
+/** The lines that the branch adds to source files, tests and stories left out, new files included. */
+export function addedSource(worktree: string) {
+  const skip = /\.(test|spec|stories)\.|(^|\/)(__mocks__|\.playwright-cli)\//;
+  const git = (args: string[]) =>
+    execFileSync('git', args, { cwd: worktree, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  try {
+    const diff = git(['diff', '-U0', `origin/${CONFIG.repo.baseBranch}`])
+      .split(/^diff --git /m)
+      .filter((part) => !skip.test(part.split('\n')[0] ?? ''))
+      .flatMap((part) => part.split('\n').filter((l) => l.startsWith('+') && !l.startsWith('+++')))
+      .join('\n');
+    const fresh = git(['ls-files', '--others', '--exclude-standard'])
+      .split('\n')
+      .filter((n) => n && !skip.test(n))
+      .map((n) => readFileSync(join(worktree, n), 'utf8'))
+      .join('\n');
+    return `${diff}\n${fresh}`;
+  } catch {
+    return '';
+  }
+}
+
+/** Route code that the agent of a run wrote or ran: inline run-code commands, and files that it wrote. */
+export function routeCodeOf(messagesFile: string) {
+  if (!existsSync(messagesFile)) {
+    return '';
+  }
+  const code: string[] = [];
+  for (const line of readFileSync(messagesFile, 'utf8').split('\n')) {
+    let m: { message?: { content?: unknown } };
+    try {
+      m = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    const content = Array.isArray(m?.message?.content) ? m.message.content : [];
+    for (const c of content as { type?: string; input?: Record<string, unknown> }[]) {
+      if (c?.type !== 'tool_use' || !c.input) {
+        continue;
+      }
+      for (const v of [c.input.command, c.input.content, c.input.new_string]) {
+        if (typeof v === 'string' && v.includes('route(')) {
+          code.push(v);
+        }
+      }
+    }
+  }
+  return code.join('\n');
+}
+
+/**
+ * The matchers of the fake answers of a test run that answer requests of the changed code: the worktree's
+ * fake API file, and the route code that the run's agent wrote or ran.
+ */
+export function fakedChangeOf(worktree: string, messagesFile?: string) {
+  const file = join(worktree, '.playwright-cli', 'mock.js');
+  const code = [
+    existsSync(file) ? readFileSync(file, 'utf8') : '',
+    messagesFile ? routeCodeOf(messagesFile) : ''
+  ].join('\n');
+  return code.trim() ? fakesOfChange(code, addedSource(worktree)) : [];
+}
 
 /** The files that changed in a worktree and are not committed: staged, unstaged and new. */
 export function changedIn(worktree: string) {

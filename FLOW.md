@@ -187,6 +187,8 @@ Check it: `steps` in the record show each step as todo, current or done. `gate` 
 
 Env profiles: when Settings has an env profile file and key, each block of that file that sets the key is a profile. The agent can start the app again with a profile: `atb app-profile KEY "<label>"`. The variables of the profile go to the dev command as environment, so they win over the env file. The app keeps its port, and the browser keeps its login. Use this when each organization needs its own credentials. The prompt gives the labels and never the values. It tells the agent that data from another organization is a setup problem, not a defect. Audit event: `app.profile`, with the label only.
 
+Fake answers: a fake answer stands in only for data that the account does not have. When a test run ends, the board reads `.playwright-cli/mock.js` and the route code that the agent ran or wrote in the run. It finds the text that the routes match on (route paths, and the strings that a route compares). If the lines that the branch adds to source files contain one of them, the fake answers the code under test. Then each requirement that was checked in the browser fails, with data fake, whatever the agent reported. The decision names the faked requests. Tests, stories and mocks of the branch do not count. When the board uses the browser of an earlier run again, it first deletes the routes of every page. Thus a fake of an earlier run cannot answer.
+
 ## 6. Code review
 
 ```mermaid
