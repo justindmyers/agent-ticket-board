@@ -185,6 +185,8 @@ flowchart TD
 
 Check it: `steps` in the record show each step as todo, current or done. `gate` shows the board's own check result, step by step. `evidence` has one entry for each requirement, with its screenshot paths. Screenshots are in `tickets/KEY/shots/`. Each entry also has `data`: `real`, `fake` or `none`. `writeRuns` lists each approved write with `made` and its result. A pass on fake data still lets you approve. The decision text names the fake data and the writes that were not made.
 
+Env profiles: when Settings has an env profile file and key, each block of that file that sets the key is a profile. The agent can start the app again with a profile: `atb app-profile KEY "<label>"`. The variables of the profile go to the dev command as environment, so they win over the env file. The app keeps its port, and the browser keeps its login. Use this when each organization needs its own credentials. The prompt gives the labels and never the values. It tells the agent that data from another organization is a setup problem, not a defect. Audit event: `app.profile`, with the label only.
+
 ## 6. Code review
 
 ```mermaid

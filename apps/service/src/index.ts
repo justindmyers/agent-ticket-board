@@ -221,6 +221,8 @@ export async function serve() {
     },
     'POST /tickets/:key/develop': async ({ key }) => runs.develop(key!),
     'POST /tickets/:key/test': async ({ key }) => runs.test(key!),
+    'POST /tickets/:key/app-profile': async ({ key }, body) =>
+      runs.appProfile(key!, String((body as { label?: unknown } | undefined)?.label ?? '')),
     // Approval ends Testing: the ticket's test browser closes as well.
     // The approval also starts the review: its first step is the reviewers.
     'POST /tickets/:key/approve-testing': async ({ key }) => {

@@ -309,7 +309,27 @@ export type TestEnv = {
   appLog?: string;
   /** True when the fake API of earlier test runs is loaded already. */
   mocked?: boolean;
+  /** The labels of the env profiles, and the command that starts the app again with one. */
+  profiles?: string[];
+  profileCommand?: string;
 };
+
+/** How the agent changes the app's env profile, for example to the credentials of another organization. */
+export function profileLines(env: Pick<TestEnv, 'profiles' | 'profileCommand'>) {
+  if (!env.profiles?.length || !env.profileCommand) {
+    return [];
+  }
+  return [
+    '- The app reads some credentials from an env profile, and each profile belongs to one organization or',
+    '  account. When you change to the organization of a check, also start the app again with its profile:',
+    `  \`${env.profileCommand} "<label>"\`. It restarts the app at the same URL and keeps the login. Then reload the page.`,
+    `  Profiles: ${env.profiles.map((p) => `"${p}"`).join(', ')}.`,
+    '- Data of another organization, or an empty or refused answer where the real record has data, means that the',
+    '  profile does not match the organization. That is setup, not a defect: change the profile and check again.',
+    '  Never report it as a failure, and never propose to change how the app sends credentials. When no profile',
+    '  matches the organization, list the part as not-done in `unchecked`, and say which profile is missing.'
+  ];
+}
 
 export { sessionWriteLines };
 
@@ -370,6 +390,7 @@ export function testPrompt(t: Ticket, f: Flow, boardComments: string[], env: Tes
     '  The shots show the viewport, not the whole page: without --focus a phone shot shows only the top.',
     '  When you view the shots, check that each size shows that part. If not, take the set again with a better target.',
     ...shotRules(env),
+    ...profileLines(env),
     '- A requirement that a test proves needs the test only: run it and give the command.',
     ...RECORD_RULES,
     '- A 502 or a connection error from the app usually means the network or the dev backend blinked.',

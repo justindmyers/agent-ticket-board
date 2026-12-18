@@ -71,9 +71,11 @@ export class Processes {
     return [...this.live.values()];
   }
 
-  /** Kills the groups (all, or one ticket's), waits, and returns the pids that are still alive. */
-  async stop(ticket?: string, waitMs = 3000): Promise<number[]> {
-    const targets = this.list().filter((e) => !ticket || e.ticket === ticket);
+  /** Kills the groups (all, one ticket's, or one kind of one ticket's), waits, and returns the pids still alive. */
+  async stop(ticket?: string, waitMs = 3000, kind?: Kind): Promise<number[]> {
+    const targets = this.list().filter(
+      (e) => (!ticket || e.ticket === ticket) && (!kind || e.kind === kind)
+    );
     targets.forEach((e) => killGroup(e.pid, 'SIGTERM'));
     const until = Date.now() + waitMs;
     let left = targets;

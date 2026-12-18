@@ -56,6 +56,10 @@ export type Config = {
     themeKey: string | null;
     /** The screenshot sizes, like 1400x900. Each is taken in light and in dark. */
     shotSizes: string[];
+    /** An env file of the worktree whose labeled blocks are env profiles, like apps/web/.env. */
+    envProfileFile: string | null;
+    /** The variable that marks a block of that file as a profile. */
+    envProfileKey: string | null;
   };
   /** A local model the developer serves themselves: an option next to opus and sonnet. */
   local: {
@@ -104,7 +108,9 @@ export const DEFAULTS: Config = {
     buildPorts: [3001, 3005],
     loginCheck: null,
     themeKey: null,
-    shotSizes: ['1400x900', '3440x1440', '390x844']
+    shotSizes: ['1400x900', '3440x1440', '390x844'],
+    envProfileFile: null,
+    envProfileKey: null
   },
   local: {
     baseUrl: null,

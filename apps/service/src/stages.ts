@@ -226,6 +226,8 @@ export const STAGE_SPECS: Record<StageId, StageSpec> = {
             shots: app!.shots,
             mocked: app!.mocked,
             appLog: app!.appLog,
+            profiles: app!.profiles,
+            profileCommand: app!.profileCommand,
             commands: commandsOf(testAllowed())
           }),
     tools: BUILD_TOOLS,
@@ -349,8 +351,16 @@ export function retakeAllowed(shots = `${boardCommand()} shots`) {
 }
 
 /** Testing: the build commands, the browser CLI, and the board's own screenshot command. */
-export function testAllowed(shots = `${boardCommand()} shots`) {
-  return [...BUILD_ALLOWED, 'Bash(pnpm exec playwright-cli:*)', `Bash(${shots}:*)`];
+export function testAllowed(
+  shots = `${boardCommand()} shots`,
+  profile = `${boardCommand()} app-profile`
+) {
+  return [
+    ...BUILD_ALLOWED,
+    'Bash(pnpm exec playwright-cli:*)',
+    `Bash(${shots}:*)`,
+    `Bash(${profile}:*)`
+  ];
 }
 
 /** The screenshot files of a ticket, and the sizes in their order. */

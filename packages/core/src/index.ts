@@ -2,6 +2,7 @@ export * from './types';
 export * from './paths';
 export * from './files';
 export * from './config';
+export * from './env-profiles';
 export * from './jira';
 export * from './github';
 export * from './sprint';

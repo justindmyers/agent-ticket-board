@@ -186,6 +186,18 @@ export const CONFIG_SECTIONS: ConfigSection[] = [
         kind: 'optionalText'
       },
       {
+        key: 'app.envProfileFile',
+        label: 'Env profile file',
+        help: 'An env file of the worktree, for example apps/web/.env. Each block of it that sets the profile key is a profile, and its first comment is its name. The test agent can start the app again with a profile, for example to use the credentials of another organization.',
+        kind: 'optionalText'
+      },
+      {
+        key: 'app.envProfileKey',
+        label: 'Env profile key',
+        help: 'The variable that marks a block of the env profile file as a profile, for example API_TOKEN_ID.',
+        kind: 'optionalText'
+      },
+      {
         key: 'app.ownerPort',
         label: 'Your port',
         help: 'The agent never uses this port.',

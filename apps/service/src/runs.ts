@@ -16,6 +16,8 @@ import {
 import PQueue from 'p-queue';
 import { z } from 'zod';
 import {
+  envProfilesOf,
+  pickEnvProfile,
   activityText,
   addComment,
   lessonsText,
@@ -108,6 +110,7 @@ export type RunDeps = {
   claudeHome?: string;
   /** The command that takes a screenshot set. Default: this CLI's `shots`. */
   shotsCommand?: string;
+  profileCommand?: string;
 };
 
 function desktopNotify(message: string) {
@@ -147,6 +150,8 @@ export type AppEnv = {
   sizes: string[];
   mocked: boolean;
   appLog: string;
+  profiles: string[];
+  profileCommand: string;
 };
 
 export type BrowserLike = Pick<
@@ -905,30 +910,7 @@ export class Runs {
     const url = `http://localhost:${port}/`;
     const env = { ...process.env, PATH: toolPath(process.env.PATH), BROWSER: 'none' };
     this.apps.add(key);
-    const app = this.d.processes.spawn(
-      'sh',
-      ['-c', devCommand.replaceAll('{port}', String(port))],
-      { cwd: f.worktree!, env, stdio: ['ignore', 'pipe', 'pipe'] },
-      key,
-      'dev-server'
-    );
-    app.stdout?.on('data', (c: Buffer) => void log.append('app.log', c.toString()));
-    app.stderr?.on('data', (c: Buffer) => void log.append('app.log', c.toString()));
-    await audit(key, 'service', 'app.starting', { port, pid: app.pid });
-    // Ready means: this app's own process group listens on the leased port. Something else that
-    // answers there (another worktree's server) is not this ticket's app.
-    let exited = false;
-    app.once('exit', () => (exited = true));
-    const ready = await waitFor(
-      async () => exited || groupListens(port, app.pid!),
-      this.d.appTimeoutMs ?? 180_000
-    );
-    if (!ready || exited) {
-      throw new Error(
-        `The app did not start on port ${port}${exited ? ': its command ended' : ''}. See app.log in the audit log.`
-      );
-    }
-    await audit(key, 'service', 'app.ready', { port });
+    await this.spawnApp(key, log, port, env);
     await this.write(key, { ...FLOWS[key]!, testPort: port });
     const browser = this.browser(key, f.worktree!, env);
     const keep = [ownerPort, Number(loginCheck?.split(':')[1])].filter((p) => p > 0);
@@ -972,8 +954,64 @@ export class Runs {
       shots: `${this.shotsCommand()} ${key}`,
       sizes: CONFIG.app.shotSizes,
       mocked,
-      appLog: join(log.dir, 'app.log')
+      appLog: join(log.dir, 'app.log'),
+      profiles: envProfilesOf(f.worktree!).map((p) => p.label),
+      profileCommand: `${this.profileCommand()} ${key}`
     };
+  }
+
+  /** Starts the dev command on the port, and waits until this app's own process group listens there. */
+  private async spawnApp(key: string, log: RunLog, port: number, env: NodeJS.ProcessEnv) {
+    const app = this.d.processes.spawn(
+      'sh',
+      ['-c', CONFIG.app.devCommand!.replaceAll('{port}', String(port))],
+      { cwd: FLOWS[key]!.worktree!, env, stdio: ['ignore', 'pipe', 'pipe'] },
+      key,
+      'dev-server'
+    );
+    app.stdout?.on('data', (c: Buffer) => void log.append('app.log', c.toString()));
+    app.stderr?.on('data', (c: Buffer) => void log.append('app.log', c.toString()));
+    await audit(key, 'service', 'app.starting', { port, pid: app.pid });
+    // Something else that answers on the port (another worktree's server) is not this ticket's app.
+    let exited = false;
+    app.once('exit', () => (exited = true));
+    const ready = await waitFor(
+      async () => exited || groupListens(port, app.pid!),
+      this.d.appTimeoutMs ?? 180_000
+    );
+    if (!ready || exited) {
+      throw new Error(
+        `The app did not start on port ${port}${exited ? ': its command ended' : ''}. See app.log in the audit log.`
+      );
+    }
+    await audit(key, 'service', 'app.ready', { port });
+  }
+
+  /**
+   * Starts the ticket's running app again with an env profile: its variables go to the dev command as
+   * environment, which wins over the env file. Same port, so the browser keeps its login.
+   */
+  async appProfile(key: string, label: string) {
+    const f = FLOWS[key] ?? (await loadFlow(key));
+    const log = this.logs.get(key);
+    if (!this.apps.has(key) || !f?.worktree || !f.testPort || !log) {
+      throw new Error(`${key}: no app of a test run is running.`);
+    }
+    const profile = pickEnvProfile(envProfilesOf(f.worktree), label);
+    await this.d.processes.stop(key, 3000, 'dev-server');
+    await this.spawnApp(key, log, f.testPort, {
+      ...process.env,
+      PATH: toolPath(process.env.PATH),
+      BROWSER: 'none',
+      ...profile.vars
+    });
+    await audit(key, 'service', 'app.profile', { label: profile.label });
+    return { profile: profile.label, url: `http://localhost:${f.testPort}/` };
+  }
+
+  /** The command that the agent runs to start the app again with an env profile. */
+  profileCommand() {
+    return this.d.profileCommand ?? `${boardCommand()} app-profile`;
   }
 
   /**
@@ -1120,7 +1158,7 @@ export class Runs {
       allowedTools: retake
         ? retakeAllowed(this.shotsCommand())
         : app
-          ? testAllowed(this.shotsCommand())
+          ? testAllowed(this.shotsCommand(), this.profileCommand())
           : spec.allowed,
       permissionMode: 'dontAsk',
       // Only the repository's committed settings. A worktree run also picks up the main checkout's

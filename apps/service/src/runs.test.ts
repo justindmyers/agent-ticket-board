@@ -649,6 +649,48 @@ describe('Runs.test', () => {
     );
   });
 
+  it('starts the running app again with an env profile: same port, the profile wins over the env file', async () => {
+    const { dir } = setup();
+    CONFIG.app.devCommand = `node -e "require('http').createServer((q, r) => r.end(process.env.API_TOKEN_ID ?? 'none')).listen({port})"`;
+    CONFIG.app.envProfileFile = '.env';
+    CONFIG.app.envProfileKey = 'API_TOKEN_ID';
+    writeFileSync(
+      join(dir, '.env'),
+      '# Main org\nAPI_TOKEN_ID=main-id\n\n# Test org\n#API_TOKEN_ID=test-id\n'
+    );
+    await saveFlow('PROJ-38', { stage: 'testing', worktree: dir, requirements: req });
+    let release!: () => void;
+    const gate = new Promise<void>((res) => (release = res));
+    const { query, calls: q } = fakeQuery([init, success(tested)], gate);
+    const b = fakeBrowser();
+    const { r } = runs(query, {
+      browser: b.browser,
+      shotsCommand: '/bin/node /bin/atb.cjs shots',
+      profileCommand: '/bin/node /bin/atb.cjs app-profile'
+    });
+    await r.test('PROJ-38');
+    await vi.waitFor(() => expect(q.length).toBeGreaterThan(0), { timeout: 15_000 });
+    const url = 'http://localhost:43102/';
+    try {
+      expect(q[0]!.options!.allowedTools).toContain('Bash(/bin/node /bin/atb.cjs app-profile:*)');
+      expect(q[0]!.prompt).toContain('/bin/node /bin/atb.cjs app-profile PROJ-38 "<label>"');
+      expect(q[0]!.prompt).toContain('Profiles: "Main org", "Test org".');
+
+      expect(await r.appProfile('PROJ-38', 'test')).toEqual({ profile: 'Test org', url });
+      expect(await (await fetch(url)).text()).toBe('test-id');
+      await expect(r.appProfile('PROJ-38', 'east')).rejects.toThrow(/No env profile matches/);
+    } finally {
+      release();
+      await idle(r, 15_000);
+    }
+    const types = (await readTimeline('PROJ-38')).map((e) => e.type);
+    expect(types).toContain('app.profile');
+    expect(JSON.stringify(await readTimeline('PROJ-38'))).not.toContain('test-id');
+    await expect(r.appProfile('PROJ-38', 'test')).rejects.toThrow(/no app of a test run/);
+    CONFIG.app.envProfileFile = null;
+    CONFIG.app.envProfileKey = null;
+  });
+
   it('takes the screenshots again for a ticket in Ship: it stays in Ship, edits nothing, and replaces only the screenshots', async () => {
     const { dir } = setup();
     await saveFlow('PROJ-37', {

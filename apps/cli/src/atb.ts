@@ -92,6 +92,7 @@ const USAGE = `usage:
   atb open-shot <KEY> <PATH>             open a screenshot from the ticket's evidence
   atb push-plan <KEY>                    preview the push: the branch, the commits and a dry run
   atb push <KEY>                         make the push that push-plan showed
+  atb app-profile <KEY> <LABEL>         start the test run's app again with an env profile
   atb pr-plan <KEY>                      preview the draft pull request: title, body and screenshots
   atb pr <KEY>                           create the draft pull request that pr-plan showed
   atb pr-check <KEY>                     show an update of the open pull request if it differs (reads only)
@@ -278,6 +279,16 @@ async function main() {
   ) {
     const info = await ensureService(process.argv[1]!);
     return out(await callService(info, `/tickets/${key}/${cmd}`, {}));
+  }
+  if (cmd === 'app-profile' && key && args[1]) {
+    // The test agent's own call: it needs the running service, and never starts one.
+    const info = await serviceInfo();
+    if (!info) {
+      throw new Error('The board service does not run.');
+    }
+    return out(
+      await callService(info, `/tickets/${key}/app-profile`, { label: args.slice(1).join(' ') })
+    );
   }
   if (cmd === 'approve-testing' && key) {
     const info = await ensureService(process.argv[1]!);
