@@ -713,8 +713,10 @@ function openInbox(ctx: vscode.ExtensionContext, key?: string) {
   }
   const p = createPanel(ctx, 'agentTicketBoard.inbox', 'My sprint', 'split', undefined, key);
   inbox = p;
+  // A closed panel throws on p.webview: keep the webview from before.
+  const w = p.webview;
   p.onDidDispose(() => {
-    views.delete(p.webview);
+    views.delete(w);
     inbox = undefined;
     inboxKey = undefined;
     post({ type: 'current', key: null });
@@ -733,8 +735,9 @@ function openBoard(ctx: vscode.ExtensionContext) {
   }
   const p = createPanel(ctx, 'agentTicketBoard.board', 'Board', 'board');
   board = p;
+  const w = p.webview;
   p.onDidDispose(() => {
-    views.delete(p.webview);
+    views.delete(w);
     board = undefined;
   });
 }
