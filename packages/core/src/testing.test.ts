@@ -237,7 +237,6 @@ describe('the test answer', () => {
       detail: 'R2: Sorted ascending.',
       actions: [
         { id: 'startDevelopment', label: 'Fix and build again' },
-        { id: 'startTesting', label: 'Test again' },
         { id: 'openWorktree', label: 'Open worktree' }
       ]
     });
@@ -381,7 +380,7 @@ describe('markStaleShots', () => {
 describe('what to do about a failing requirement', () => {
   const miss = { ...pass, requirements: [pass.requirements[0]!] };
 
-  it('sends a requirement that was tested and failed back to the code, with Test again second', () => {
+  it('sends a requirement that was tested and failed back to the code, with no test run that changes nothing', () => {
     const f = applyTest(built, {
       ...pass,
       requirements: [
@@ -389,11 +388,7 @@ describe('what to do about a failing requirement', () => {
         { ...pass.requirements[1]!, ok: false, note: 'Upgrade is enabled for a Failed edge.' }
       ]
     });
-    expect(f.need?.actions.map((a) => a.label)).toEqual([
-      'Fix and build again',
-      'Test again',
-      'Open worktree'
-    ]);
+    expect(f.need?.actions.map((a) => a.label)).toEqual(['Fix and build again', 'Open worktree']);
   });
 
   it('offers only a test run when a requirement has no evidence at all', () => {
@@ -818,13 +813,36 @@ describe('a pass with parts left out', () => {
     ).toBe(false);
   });
 
-  it('asks the developer about gaps, with approval offered, and calls only real failures failing', () => {
+  it('does not pass a requirement with unchecked parts, and offers no approval', () => {
     const gapsOnly = applyTest(flow, result([{ part: 'Forward', why: 'not-done', by: '' }]));
     expect(gapsOnly.need).toMatchObject({
-      kind: 'decision',
-      ask: 'No requirement failed. R1 has parts that were not checked.',
-      actions: [{ id: 'startTesting' }, { id: 'approveTesting' }, { id: 'openWorktree' }]
+      kind: 'problem',
+      ask: 'R1 does not pass.',
+      detail: 'R1: Found: Not checked: Forward.',
+      actions: [
+        { id: 'startTesting', label: 'Check the parts that were not checked' },
+        { id: 'openWorktree' }
+      ]
     });
+  });
+
+  it('gives the next test run the parts that the last one did not check', () => {
+    const gapsOnly = applyTest(
+      flow,
+      result([{ part: 'Forward by keyboard', why: 'not-done', by: '' }])
+    );
+    const p = testPrompt(ticket, gapsOnly, [], env);
+    expect(p).toContain('# Parts that the last test run did not check');
+    expect(p).toContain('- R1: Forward by keyboard.');
+    expect(testPrompt(ticket, flow, [], env)).not.toContain('did not check');
+  });
+
+  it('tells the tester that a difference from the plan fails, and that keys are never not-done', () => {
+    const p = testPrompt(ticket, flow, [], env);
+    expect(p).toContain(
+      'When the app does something other than the requirement or the plan says, the requirement fails'
+    );
+    expect(p).toContain('never list them as not-done');
   });
 
   it('passes when every part was checked', () => {

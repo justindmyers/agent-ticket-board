@@ -96,8 +96,10 @@ flowchart TD
   DEVCHK -->|"all pass"| TEST
 
   TEST["TESTING<br/>agent checks each requirement<br/>in the live app, with screenshots"]:::agent
-  TEST -->|"a requirement fails"| TESTAGAIN["Test again, or comment and re-plan"]:::human
-  TESTAGAIN --> TEST
+  TEST -->|"a requirement fails"| FIXAGAIN["Fix and build again<br/>the build gets the failure"]:::human
+  FIXAGAIN --> DEV
+  TEST -->|"parts not checked"| CHECKREST["Check the parts that were not checked"]:::human
+  CHECKREST --> TEST
   TEST --> G2{"You: Approve for code review"}:::human
 
   G2 --> REVIEW["CODE REVIEW<br/>reviewers, fixes,<br/>board checks"]:::agent
@@ -174,7 +176,8 @@ flowchart TD
   CHECK --> GUARD["Test browser guard<br/>reads and GraphQL queries pass<br/>a write passes only if you approved it"]:::board
   GUARD --> LOOK["Agent views every screenshot,<br/>fixes what looks wrong, shoots again"]:::agent
   LOOK --> EVID["Evidence for each requirement<br/>passes, or a note why not<br/>tagged: real data, fake data, test only<br/>each approved write: made, or not made"]
-  EVID -->|"any fails"| RETRY["You: Test again, or comment and re-plan"]:::human
+  EVID -->|"any fails"| RETRY["You: Fix and build again"]:::human
+  EVID -->|"parts not checked"| REST["You: Check the parts that were not checked"]:::human
   EVID -->|"all pass"| APPROVE{"You: Approve for code review"}:::human
   APPROVE --> CLOSE["Browser and app close"]:::board
 
@@ -184,6 +187,10 @@ flowchart TD
 ```
 
 Check it: `steps` in the record show each step as todo, current or done. `gate` shows the board's own check result, step by step. `evidence` has one entry for each requirement, with its screenshot paths. Screenshots are in `tickets/KEY/shots/`. Each entry also has `data`: `real`, `fake` or `none`. `writeRuns` lists each approved write with `made` and its result. A pass on fake data still lets you approve. The decision text names the fake data and the writes that were not made.
+
+Results: a requirement passes only when the agent checked every part of its check. A part that a passing test covers counts as checked. A part that the agent did not do makes the requirement fail, and "No requirement failed" never shows. The next test run gets the list of these parts and must do them. Keys, sizes, clicks and hovers are always possible, so they are never "not done". When the app does something that is different from the requirement or the plan, the requirement fails, also when the difference looks harmless. The agent must not write a difference only in a note.
+
+Buttons after a test run: a failure gives "Fix and build again". Only parts that were not checked give "Check the parts that were not checked". "Test again" shows only for requirements with no evidence. A test run that changes nothing in the code or in the prompt cannot change a result, so the board does not offer one.
 
 Env profiles: when Settings has an env profile file and key, each block of that file that sets the key is a profile. The agent can start the app again with a profile: `atb app-profile KEY "<label>"`. The variables of the profile go to the dev command as environment, so they win over the env file. The app keeps its port, and the browser keeps its login. Use this when each organization needs its own credentials. The prompt gives the labels and never the values. It tells the agent that data from another organization is a setup problem, not a defect. Audit event: `app.profile`, with the label only.
 

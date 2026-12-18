@@ -389,6 +389,7 @@ export function testPrompt(t: Ticket, f: Flow, boardComments: string[], env: Tes
           )
         ]
       : []),
+    ...uncheckedSection(f),
     ...(boardComments.length
       ? ['', '# Comments from the developer', ...boardComments.map((c) => `- ${c}`)]
       : []),
@@ -433,11 +434,15 @@ export function testPrompt(t: Ticket, f: Flow, boardComments: string[], env: Tes
     '  `expected` (what should be true, one plain sentence), `found` (what you found instead, one plain sentence that',
     '  names the case: the edge, the state, the page) and `note` (what you tried, and what a fix could be).',
     '  Write `expected` and `found` for a developer who has not read the code: no function or file names.',
+    '- When the app does something other than the requirement or the plan says, the requirement fails, also when',
+    '  it looks harmless: set ok to false, `expected` to what the plan says and `found` to what the app does.',
+    '  Never report a difference only in `note` or in the summary.',
     '- ok is true only when every part of the check was done: each step, size, data state and direction that it',
     '  names, in the browser or by a test that covers it. List each part that you did not see in the browser in',
     '  `unchecked`, with why: covered (a passing test covers it: name the test), not-done, or requirement-unclear',
     '  (the requirement asks for more than the ticket, and the app does what the ticket asks: say what it does).',
     '  Do the browser part when the data has it: not-done is for what you could not do, not for what you skipped.',
+    '  Keys, sizes, clicks and hovers are always possible: never list them as not-done. Do them.',
     '  Only not-done and requirement-unclear parts keep a requirement from passing. The developer decides on them.',
     '  A check that says a test must fail before the fix is for Development, which wrote the test first: do not',
     '  revert the fix to see it, and do not list it.',
@@ -628,57 +633,58 @@ function withDataNote(
   return { ...need, detail: lines.join(' '), actions };
 }
 
-/** What the developer does after a test run: test again, or approve. */
+/**
+ * What the developer does after a test run. A requirement with unchecked parts does not pass. A failure
+ * goes back to the code; only unchecked or untested requirements get another test run.
+ */
 function testNeed(f: Flow, evidence: Record<string, Evidence>): Need {
   const ids = (f.requirements ?? []).map((q) => q.id);
   const all = ids.filter((id) => !evidence[id]?.ok);
   const open = { id: 'openWorktree', label: 'Open worktree' };
-  // Gaps in the evidence are not failures: the tester saw the requirement work where it looked. The
-  // developer reads what was not checked, and approves or tests again.
-  const failing = all.filter((id) => !evidence[id]?.gap);
-  const gaps = all.filter((id) => evidence[id]?.gap);
-  if (!failing.length && gaps.length) {
+  if (!all.length) {
     return {
       kind: 'decision',
-      ask: `No requirement failed. ${listIds(gaps)} ${gaps.length > 1 ? 'have' : 'has'} parts that were not checked.`,
-      detail: gaps
-        .map((id) => `${id}: ${(evidence[id]!.found ?? '').replace(/\.?$/, '.')}`)
-        .join(' '),
-      actions: [
-        { id: 'startTesting', label: 'Test again' },
-        { id: 'approveTesting', label: 'Approve for code review' },
-        open
-      ]
+      ask: `Tested: ${ids.length} of ${ids.length} requirements pass, with evidence.`,
+      actions: [{ id: 'approveTesting', label: 'Approve for code review' }, open]
     };
   }
-  return failing.length
-    ? {
-        kind: 'problem',
-        ask: `${listIds(failing)} ${failing.length > 1 ? 'do' : 'does'} not pass.`,
-        detail: all
-          .map((id) => {
-            const e = evidence[id];
-            if (e?.found) {
-              return `${id}: ${e.expected ? `Expected: ${e.expected.replace(/\.?$/, '.')} ` : ''}Found: ${e.found.replace(/\.?$/, '.')}`;
-            }
-            return `${id}: ${(e?.note || 'No evidence.').replace(/\.?$/, '.')}`;
-          })
-          .join(' '),
-        // A requirement that was tested and failed needs a code fix: testing again cannot pass it.
-        // A requirement with no evidence was not tested: that needs a test run.
-        actions: failing.some((id) => evidence[id])
-          ? [
-              { id: 'startDevelopment', label: 'Fix and build again' },
-              { id: 'startTesting', label: 'Test again' },
-              open
-            ]
-          : [{ id: 'startTesting', label: 'Test again' }, open]
-      }
-    : {
-        kind: 'decision',
-        ask: `Tested: ${ids.length} of ${ids.length} requirements pass, with evidence.`,
-        actions: [{ id: 'approveTesting', label: 'Approve for code review' }, open]
-      };
+  const failed = all.filter((id) => evidence[id] && !evidence[id].gap);
+  const gaps = all.filter((id) => evidence[id]?.gap);
+  return {
+    kind: 'problem',
+    ask: `${listIds(all)} ${all.length > 1 ? 'do' : 'does'} not pass.`,
+    detail: all
+      .map((id) => {
+        const e = evidence[id];
+        if (e?.found) {
+          return `${id}: ${e.expected ? `Expected: ${e.expected.replace(/\.?$/, '.')} ` : ''}Found: ${e.found.replace(/\.?$/, '.')}`;
+        }
+        return `${id}: ${(e?.note || 'No evidence.').replace(/\.?$/, '.')}`;
+      })
+      .join(' '),
+    actions: failed.length
+      ? [{ id: 'startDevelopment', label: 'Fix and build again' }, open]
+      : [
+          {
+            id: 'startTesting',
+            label: gaps.length ? 'Check the parts that were not checked' : 'Test again'
+          },
+          open
+        ]
+  };
+}
+
+/** The parts that the last test run did not check: the next run must check them. */
+function uncheckedSection(f: Flow) {
+  const gaps = Object.entries(f.evidence ?? {}).filter(([, e]) => e.gap && e.found);
+  return gaps.length
+    ? [
+        '',
+        '# Parts that the last test run did not check',
+        'Check each one now, in the browser. A part is not-done only when the app or the data makes it impossible.',
+        ...gaps.map(([id, e]) => `- ${id}: ${e.found!.replace(/^Not checked:\s*/, '')}`)
+      ]
+    : [];
 }
 
 /**
